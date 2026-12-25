@@ -35,9 +35,6 @@ nav button{font-size:1.1em;padding-inline:1.16em;min-height:max(47px,2.65em)}
 h2{font-size:1.65em;letter-spacing:-.045em;margin:.2em 0}
 p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2em}
 .row{gap:.55em;flex-wrap:wrap}
-#stars{font-size:2em;line-height:1}
-#stars svg:nth-child(2){margin-bottom:.2em}
-#stars .off{filter:grayscale(1);opacity:.35}
 [hidden]{display:none!important}
 @media(max-aspect-ratio:1/1){#logo{width:39vw}#hud{gap:.32em}.stat{padding-inline:.47em}#prompt{font-size:6.8vw;top:29%}nav{bottom:10%}nav button{font-size:1.28em}#done{font-size:1.4em}}
 @media(max-width:560px) and (orientation:portrait){header{align-items:center;flex-direction:column;gap:1em}#logo{width:min(63vw,36vh)}#hud{gap:.8em}#prompt{top:32%}.stat{padding-inline:.84em}nav{gap:.6em}nav button{padding-inline:.8em}}
@@ -54,15 +51,65 @@ p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2
 @media(min-aspect-ratio:5/4){
   #prompt.hoop,#prompt.tunnel,#prompt.moving{left:34%;top:24%;font-size:min(4.2vw,5vh)}
 }
-#courseEditor{position:absolute;top: max(100px,16%);right:max(12px,env(safe-area-inset-right));width:min(340px,46vw);background:#fffffff5;border:2px solid #122f4c;border-radius:16px;padding:14px;z-index:1;font:700 17px/1.35 system-ui;display:none;max-height:calc(100% - max(100px,16%) - 100px);overflow:auto;touch-action:pan-y}
-#courseEditor .pieceGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#courseEditor button{min-height:48px;min-width:48px;font-size:16px;padding:6px;text-transform:capitalize}
-#courseEditor label{display:block;margin-top:14px}
-#courseEditor .sliderRow{display:flex;align-items:center;gap:8px}
-#courseEditor input[type=range]{flex:1;min-width:0;width:100%;height:48px;margin:0;accent-color:#2378b5;touch-action:pan-x}
-#courseEditor output{font-variant-numeric:tabular-nums}
-#deleteEdit{width:100%;margin-top:12px}
-@media(max-width:600px){#courseEditor{width:min(340px,92vw);top:24%;max-height:calc(76% - 100px)}}
+main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-top) + 65px))}
+#courseEditor{position:absolute;top:var(--panelTop);right:max(12px,env(safe-area-inset-right));width:var(--sidebar);max-height:calc(100% - var(--panelTop) - 16px);overflow:auto;touch-action:pan-y;background:#fffffffa;border:3px solid var(--ink);border-radius:20px;padding:14px;box-shadow:0 5px var(--shadow),inset 0 -5px #daf3ff;font:700 16px/1.3 system-ui}
+.editing nav{width:calc(100% - var(--sidebar) - 20px)}
+.editing #clear,.editing #loop{display:none}
+.editing canvas{cursor:grab}
+.editing canvas:active{cursor:grabbing}
+#courseEditor .pieceGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#courseEditor button{min-height:46px;min-width:0;padding:5px 8px;text-transform:capitalize}
+#courseEditor .pieceGrid button{background:#e5f5ff}
+#courseEditor label{display:flex;justify-content:space-between;flex-wrap:wrap;margin-top:12px}
+#courseEditor .sliderRow,#pieceActions{display:flex;align-items:center;gap:8px}
+#courseEditor .sliderRow button{width:46px;font-size:20px}
+#courseEditor input[type=range]{flex:1;min-width:0;width:100%;height:46px;margin:0;accent-color:#2378b5;touch-action:pan-y}
+#courseEditor output{color:#136397;font-variant-numeric:tabular-nums}
+#pieceActions{margin-top:12px;justify-content:space-between;font-size:14px}
+#deleteEdit{color:#8d202d;background:#ffe9e9;box-shadow:0 3px var(--shadow),inset 0 -3px #f9bfc3}
+@media(max-aspect-ratio:1/1){
+  .editing header{flex-direction:row;gap:0}
+  .editing #logo{width:32vw}
+  .editing #hud{gap:.32em}
+  .editing .stat{padding-inline:.42em}
+  .editing nav{width:100%}
+  #courseEditor{--panelTop:max(66px,10%,calc(env(safe-area-inset-top) + 56px));left:50%;transform:translateX(-50%);width:min(96vw,520px);max-height:calc(51% - var(--panelTop))}
+}
+@media(max-aspect-ratio:1/1),(max-height:640px){
+  #courseEditor{padding:10px 10px 13px;font-size:14px}
+  #courseEditor .pieceGrid{grid-template-columns:repeat(4,auto);gap:5px}
+  #courseEditor button{min-height:42px;padding:4px;font-size:clamp(12px,3.5vw,15px)}
+  #courseEditor .sliderRow{gap:4px}
+  #courseEditor .sliderRow button{width:40px;flex:none}
+  #courseEditor input[type=range]{height:42px}
+  #courseEditor .settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
+  #courseEditor label,#pieceActions{margin-top:9px}
+  #objectEdit{display:contents}
+  #courseEditor label .suffix{display:none}
+  .settings:has(#objectEdit[hidden])>div:first-child{grid-column:1/-1}
+}
+@media(orientation:landscape) and (max-width:850px){
+  main{--sidebar:min(320px,54vw)}
+  #courseEditor .pieceGrid button{font-size:13px}
+  .editing nav button{padding-inline:.65em}
+  .editing #version{display:none}
+}
+@media(max-width:360px),(orientation:landscape) and (max-width:600px){
+  #courseEditor label{font-size:13px}
+  #courseEditor .sliderRow button{width:36px}
+  #courseEditor .settings{column-gap:9px}
+}
+@media(max-aspect-ratio:1/1) and (max-height:610px){
+  #courseEditor{max-height:calc(56% - var(--panelTop))}
+}
+@media(max-height:340px),(max-aspect-ratio:1/1) and (max-height:610px){
+  main{--panelTop:max(60px,calc(env(safe-area-inset-top) + 54px))}
+  #courseEditor label,#pieceActions{margin-top:6px}
+  #courseEditor button,#courseEditor input[type=range]{min-height:39px;height:39px}
+}
+@media(max-width:360px){
+  .editing #logo{width:27vw}
+}
 </style>
 </head>
 <body>
@@ -91,14 +138,23 @@ p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2
 </header>
 <div id="prompt" aria-live="polite"><svg viewBox="0 0 48 48" stroke="#122f4c" stroke-width="3" stroke-linejoin="round"><path fill="#ffca17" d="m4 44 4-15L33 4q3-3 6 0l5 5q3 3 0 6L19 40Z"/><path fill="#ff7f7c" d="m29 8 4-4q3-3 6 0l5 5q3 3 0 6l-4 4Z"/><path d="M8 29 19 40 4 44Z" fill="#ffefcb"/><path d="m6 38 4 4-6 2Z"/><path d="M15 27 28 14" stroke="#fff386"/><path d="m25 12 11 11 4-4L29 8Z" fill="#bce5ff"/></svg><span>Draw your ramp!</span></div>
 <nav id="controls">
+<button id="course" aria-controls="courseEditor">Course</button>
 <button id="clear"><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M9 28 3 22Q1 20 3 18L18 3Q20 1 22 3L29 10Q31 12 29 14L15 28Z" fill="#ff91a0"/><path d="m10 11 12 12 7-9q2-2 0-4l-7-7q-2-2-4 0Z" fill="#9fe5fc"/><path d="M11 28H31"/></svg>Clear</button>
 <button id="loop"><svg viewBox="0 0 32 32"><path d="M2 25H13C31 25 28 6 16 6S1 25 19 25H30" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>Loop</button>
 <button id="done" class="primary"><svg viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>Done!</button>
 </nav>
-<span id="version">v1.3.2</span>
+<span id="version">v1.3.3</span>
+<section id="courseEditor" aria-label="Course editor" hidden>
+  <div class="pieceGrid">
+    <button data-kind="hoop">Hoop</button><button data-kind="wall">Wall</button>
+    <button data-kind="tunnel">Tunnel</button><button data-kind="platform">Platform</button>
+  </div>
+  <div class="settings"><div id="objectEdit" hidden></div></div>
+  <div id="pieceActions"><span id="editorHint"></span><button id="deleteEdit">Delete</button></div>
+</section>
 <section id="overlay" hidden>
 <div id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
-<div id="stars"></div><h2 id="title"></h2><p id="detail"></p>
+<h2 id="title"></h2><p id="detail"></p>
 <div class="row"><button id="alt">Use guide</button><button id="action" class="primary">Resume</button></div>
 </div></section>
 </main>
@@ -194,13 +250,34 @@ function edit(){
   car={x:-5.4,y:0,a:0,spin:0,d:-5.4,scale:1};stars.forEach(s=>s.got=false);
   $('controls').hidden=false; $('prompt').hidden=false;
   $('prompt').lastElementChild.textContent=failed?tip:prompts[mode];
+  setEditing(false);
 }
 function resize(){
   W=canvas.clientWidth; H=canvas.clientHeight;D=min(window.devicePixelRatio||1,2,Math.sqrt(4300000/(W*H)));
   canvas.width=round(W*D);canvas.height=round(H*D);ctx.setTransform(D,0,0,D,0,0);
-  U=min(W/((L+nominal+19)*.925),H/21.5);
-  origin=(W-(L+nominal)*U)/2+.044*W; base=H*(W/H<.8?.62:.647);
+  fitCourse();
   paintScenery();
+}
+function fitCourse(){
+  // Keep the course and its drag handles clear of the editor.
+  const sidebar=editing&&W>H;
+  const width=sidebar?panel.getBoundingClientRect().left-10:W;
+  let length=L+nominal;
+  if(editing){
+    for(const o of course.objects)length=max(length,o.x);
+    focus=length/2;
+  }
+  U=min(width/((length+19)*.925),H/21.5);
+  base=H*(editing&&!sidebar ? .68 : W/H<.8 ? .62 : .647);
+  if(editing){
+    const top=sidebar ? H*.12 : panel.getBoundingClientRect().bottom+22;
+    // Projected distance from the horizon scales linearly with U.
+    for(const o of course.objects){
+      const y=handlePoint(o)[1];
+      if(y<top&&top<base)U*=(base-top)/(base-y);
+    }
+  }
+  origin=(width-length*U)/2+.044*width;
 }
 
 // Look for a nearly closed curve with area, in either direction.
@@ -313,9 +390,13 @@ canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(stroke?.id===e.pointer
 function useGuide(){ramp=guide;$('prompt').hidden=true}
 function go(){
   if(phase!=='draw'||paused)return;
+  if(editing)setEditing(false);
   release();
   if(!ramp){$('prompt').lastElementChild.textContent='Drag from the dot!';return}
-  flight=launch(ramp);phase='drive';time=0;stroke=null;
+  flight=launch(ramp);
+  flight.surfaces=platformSurfaces(course.objects);
+  support=airOrigin=null;
+  phase='drive';time=0;stroke=null;
   $('controls').hidden=$('prompt').hidden=true;
 }
 $('done').onclick=go;
@@ -610,6 +691,7 @@ function star(x,y,r){
   path([p[8],p[9],[x,y]],'#fff9ad');
   path([p[4],p[5],[x,y]],'#ff930b');
 }
+const rearAxle=-1.43, frontAxle=1.42, wheelRadius=.57;
 function vehicle(){
   const {x,y,a,spin,scale}=car;
   const q=(u,h,z=1)=>P(x+(u*cos(a)-h*sin(a))*scale,y+(h*cos(a)+u*sin(a))*scale,z*scale);
@@ -618,21 +700,21 @@ function vehicle(){
   const paint=[['#ff4434','#be222a','#ff8564'],['#305bfa','#213ab1','#6fbeff'],['#ffad0a','#c65809','#ffdc49'],['#ac48f1','#7125bd','#f289ff']][Math.floor((level-1)/3)%4];
   const [bright,dark,highlight]=paint;
   function wheel(u,z){
-    const hub=q(u,.57,z),d=U*zoom*scale;
+    const hub=q(u,wheelRadius,z),d=U*zoom*scale;
     function ring(r,col,stroke,w){
-      const pts=Array.from({length:32},(_,j)=>q(u+r*cos(j*PI/16),.57+r*sin(j*PI/16),z));
+      const pts=Array.from({length:32},(_,j)=>q(u+r*cos(j*PI/16),wheelRadius+r*sin(j*PI/16),z));
       path(pts,col,stroke,d*w);
     }
     ring(.573,'#172238','#0b192d',.056);
     ring(.438,'#354059');ring(.345,'#e0f2ff','#0b1b31',.056);
     ring(.261,'#526480');
     for(let j=0;j<5;j++){
-      const b=j*TAU/5-spin, ds=(s)=>q(u+s*cos(b),.57+s*sin(b),z);
+      const b=j*TAU/5-spin, ds=(s)=>q(u+s*cos(b),wheelRadius+s*sin(b),z);
       line([hub,ds(.267)],'#d7edff',.092*d)
     }
     ring(.119,'#fdd045','#17243c',.045);
   }
-  for(let n of [-1.43,1.42])wheel(n,-.91);
+  for(let n of [rearAxle,frontAxle])wheel(n,-.91);
   // Body silhouette, roof, windscreen, hood and matching far side.
   const profile=[[-2.35,.54],[-2.31,1.21],[-1.53,1.35],[-.96,1.98],[-.65,2.05],[.46,2.05],[1.28,1.4],[2.14,1.26],[2.39,.94],[2.35,.51]];
   {
@@ -659,7 +741,7 @@ function vehicle(){
   B([[1.79,1.25],[2.12,1.21],[2.35,.95],[1.96,.97]],'#fff8ad',edge,.035);
   B([[-2.33,1.17],[-2.05,1.17],[-2.12,.96],[-2.34,.94]],'#ffbe28',edge,.03);
   B([[-.89,1.13],[.85,1.13],[.73,.94],[-.82,.94]],'#fff7de');
-  for(let n of [-1.43,1.42]){
+  for(let n of [rearAxle,frontAxle]){
     B([[n-.67,.61],[n-.53,1.03],[n-.29,1.22],[n+.29,1.22],[n+.55,1.03],[n+.7,.57]],edge);
     wheel(n,1.075)
   }
@@ -676,25 +758,38 @@ function burst(x,y,count){
 }
 function dialog(kind){
   release();paused=true;
-  const n=stars.filter(s=>s.got).length;
+  const result=kind!=='pause';
   const win=kind==='win',miss=kind==='miss';
-  $('stars').innerHTML=win?Array.from({length:3},(_,i)=>'<svg class="'+(i<n?'':'off')+'"><use href="#star"/></svg>').join(''):'';
-  $('title').textContent=win?(n===3?'Perfect jump!':'You made it!'):miss?'Almost!':'Paused';
-  $('detail').textContent=win?'Level '+level+' cleared!  +'+(100+n*25)+' points':miss?missTip:'Draw from the yellow dot. Circle back to make a loop, or tap Loop to try one. Tap Done to drive. Land for 100 points and earn 25 per star.';
-  $('alt').hidden=win||(!miss&&phase!=='draw');
+  $('title').textContent=win?'You made it!':miss?'Almost!':'Paused';
+  const help=editing
+    ? 'Tap a piece to add it, then drag it into place. Drag the finish line to change the distance. Tap Draw to sketch a ramp.'
+    : 'Draw from the yellow dot, or tap Loop. Tap Done to drive. Reach the flag for 100 points. Use Course to build your own obstacles.';
+  $('detail').textContent=win?'Course cleared! +100 points':miss?missTip:help;
+  $('alt').hidden=win||(!miss&&(editing||phase!=='draw'));
   $('alt').onclick=()=>{closeDialog();edit();useGuide()};
-  $('action').textContent=win?'Next level':miss?'Try again':'Resume';
-  $('action').onclick=()=>{closeDialog();if(win){level++;newLevel()}else if(miss)edit()};
+  $('action').textContent=result?'Back to course':'Resume';
+  $('action').onclick=()=>{
+    closeDialog();
+    if(result){
+      const keep=ramp;
+      edit();ramp=keep;
+      $('prompt').hidden=!!ramp;
+    }
+  };
+  setBackgroundInert(true);
   $('overlay').hidden=false;$('action').focus({preventScroll:true});
 }
-function closeDialog(){paused=false;$('overlay').hidden=true}
+function setBackgroundInert(on){
+  for(const node of document.querySelectorAll('header,nav,#courseEditor'))node.inert=on;
+}
+function closeDialog(){paused=false;$('overlay').hidden=true;setBackgroundInert(false)}
 $('menu').onclick=()=>{if(!paused)dialog('pause')};
 window.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
     if(!paused)dialog('pause');else $('action').click();
     return;
   }
-  if(paused)return;
+  if(paused||editing)return;
   if(e.key==='Enter'&&phase==='draw'&&e.target.tagName!=='BUTTON'){e.preventDefault();go()}
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){
     if(phase!=='draw')return;
@@ -706,7 +801,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&p
 function miss(message){
   phase='fall';time=0;failed++;
   tip=message;
-  missTip=message+' Try drawing along the dotted line, or tap Use guide.';
+  missTip=message+(course.objects.length
+    ? ' Adjust your ramp or move a piece in Course. The guide is a starting point.'
+    : ' Follow the dotted line or tap Use guide.');
 }
 function simulate(dt){
   clock+=dt;
@@ -731,7 +828,7 @@ function simulate(dt){
     focus=mix((L+nominal)/2,anchor,follow);pan=(anchor-2.8)*.56*follow;
     if(time>transition*.83){
       const speed=mix(4,v,ease((car.d+5.4)/4.8))*loopSpeed;
-      car.d=min(ramp.length,car.d+speed*dt);car.spin+=dt*speed/(.57*car.scale);
+      car.d=min(ramp.length,car.d+speed*dt);car.spin+=dt*speed/(wheelRadius*car.scale);
       [car.x,car.y]=ramp.at(car.d);
       const half=.53*car.scale;
       const [ax,ay]=ramp.at(car.d-half),[bx,by]=ramp.at(car.d+half);
@@ -743,7 +840,7 @@ function simulate(dt){
     const t=time*.86;
     car.x=L+flight.vx*t;car.y=flight.y(t);
     car.a=flight.angle*(1-ease(t/.72))-.14*ease(t/.85);
-    car.spin+=dt*v/.57;
+    car.spin+=dt*v/wheelRadius;
     if(!gate.passed&&car.x>=gate.x){
       if(mode==='hoop'&&abs(car.y+1-gate.y)>1.78){
         miss(car.y+1<gate.y?'Aim higher!':'Aim lower!');return;
@@ -765,7 +862,7 @@ function simulate(dt){
     }
   }else if(phase==='roll'){
     const dx=max(0,1-time/.85)*flight.vx*dt;
-    car.x+=dx;car.spin+=dx/.57;
+    car.x+=dx;car.spin+=dx/wheelRadius;
     car.a=-.1*(1-ease(time/.18));
     car.y=.26*abs(sin(time*11))*max(0,1-time/.5);
     if(time>1.04)dialog('win')
@@ -818,64 +915,166 @@ const sandboxKey='sketch-to-soar.sandbox.1';
 let course={gap:9,objects:[]}, selected=-1, editing=false, drag=null;
 try{const saved=JSON.parse(localStorage.getItem(sandboxKey));if(saved&&Number.isFinite(saved.gap)&&Array.isArray(saved.objects))course=saved}catch{}
 const persist=()=>{try{localStorage.setItem(sandboxKey,JSON.stringify(course))}catch{}};
-const panel=document.createElement('div');
-panel.id='courseEditor';
-panel.innerHTML='<div class="pieceGrid">'+['hoop','wall','tunnel','platform'].map(t=>'<button data-kind="'+t+'">'+t+'</button>').join('')+'</div><label>Finish distance <input id="gapEdit" type="range" min="2" max="35" step=".5" style="width:100%"></label><div id="objectEdit"><label>Size <input id="sizeEdit" type="range" min=".5" max="3" step=".1" style="width:100%"></label><label>Height <input id="heightEdit" type="range" min="0" max="12" step=".2" style="width:100%"></label><label>Rotation <input id="rotEdit" type="range" min="-180" max="180" step="5" style="width:100%"></label><button id="deleteEdit">Delete</button></div>';
-document.querySelector('main').append(panel);
-for(const input of panel.querySelectorAll('input[type=range]')){
- const label=input.parentElement, output=document.createElement('output');
- output.style.float='right';label.insertBefore(output,input);
- const row=document.createElement('div');row.className='sliderRow';label.append(row);
- for(const direction of [-1,1]){
-  const b=document.createElement('button');b.textContent=direction<0?'−':'+';
-  b.setAttribute('aria-label',(direction<0?'Decrease ':'Increase ')+label.firstChild.textContent.trim());
-  b.onclick=()=>{if(direction<0)input.stepDown();else input.stepUp();input.dispatchEvent(new Event('input',{bubbles:true}))};
-  if(direction<0)row.append(b,input);else row.append(b);
- }
- input.addEventListener('input',()=>output.value=input.value);
+const panel=$('courseEditor'), toggle=$('course');
+const fields=[
+  {id:'gapEdit',name:'Finish distance',low:2,high:35,step:.5,unit:' m',property:'gap'},
+  {id:'sizeEdit',name:'Size',low:.5,high:3,step:.1,unit:'×',property:'size'},
+  {id:'heightEdit',name:'Height',low:0,high:12,step:.2,unit:' m',property:'y'},
+  {id:'rotEdit',name:'Rotation',low:-180,high:180,step:5,unit:'°',property:'rot'}
+];
+for(const {id,name,low,high,step,property} of fields){
+  const group=document.createElement('div');
+  const label=property==='gap'?'Finish<span class="suffix"> distance</span>':name;
+  group.innerHTML=`<label for="${id}"><span>${label}</span><output id="${id}Value" for="${id}"></output></label>
+    <div class="sliderRow">
+      <button aria-label="Decrease ${name}">−</button>
+      <input type="range" id="${id}" min="${low}" max="${high}" step="${step}" aria-label="${name}">
+      <button aria-label="Increase ${name}">+</button>
+    </div>`;
+  if(property==='gap')$('objectEdit').before(group);else $('objectEdit').append(group);
+  const input=$(id), [less,more]=group.querySelectorAll('button');
+  input.oninput=()=>{
+    if(property==='gap')course.gap=input.valueAsNumber;
+    else if(course.objects[selected])course.objects[selected][property]=input.valueAsNumber;
+    sync();layout();persist();
+  };
+  less.onclick=()=>{input.stepDown();input.oninput()};
+  more.onclick=()=>{input.stepUp();input.oninput()};
 }
+function sync(){
+  const o=course.objects[selected];
+  $('objectEdit').hidden=!o;
+  for(const {id,unit,property} of fields){
+    if(property!=='gap'&&!o)continue;
+    const input=$(id);
+    input.value=property==='gap'?course.gap:o[property];
+    $(id+'Value').value=input.value+unit;
+  }
+  $('editorHint').textContent=o?'Drag the '+o.kind+' to move it.':'Drag the finish line or add a piece.';
+  $('deleteEdit').hidden=!o;
+}
+function layout(){
+  nominal=levelGap=course.gap;land=L+nominal;focus=land/2;fitCourse();
+}
+function setEditing(on){
+  const changed=editing!==on;
+  if(drag)persist();
+  editing=on;drag=null;
+  panel.hidden=!on;
+  toggle.textContent=on?'Draw':'Course';
+  toggle.setAttribute('aria-expanded',String(on));
+  document.querySelector('main').classList.toggle('editing',on);
+  $('prompt').hidden=on||!!ramp;
+  sync();
+  if(changed)layout();
+}
+toggle.onclick=()=>{release();setEditing(!editing)};
+panel.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{
+  const kind=b.dataset.kind;
+  course.objects.push({kind,x:L+course.gap/2,y:kind==='hoop'?3:0,size:1,rot:0});
+  selected=course.objects.length-1;sync();layout();persist();
+});
+$('deleteEdit').onclick=()=>{
+  if(selected>=0)course.objects.splice(selected,1);
+  selected=-1;sync();layout();persist();
+};
 
-const toggle=document.createElement('button');toggle.textContent='Course';$('controls').prepend(toggle);
-function sync(){ $('gapEdit').value=course.gap;const o=course.objects[selected];$('objectEdit').hidden=!o;if(o){$('sizeEdit').value=o.size;$('heightEdit').value=o.y;$('rotEdit').value=o.rot} for(const input of panel.querySelectorAll('input'))input.closest('label').querySelector('output').value=input.value; }
-function layout(){nominal=levelGap=course.gap;land=L+nominal;focus=(L+nominal)/2;resize();persist()}
-function setEditing(on){editing=on;panel.style.display=on?'block':'none';toggle.textContent=on?'Draw':'Course';$('prompt').hidden=on||!!ramp;sync()}
-toggle.onclick=()=>setEditing(!editing);
-panel.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{course.objects.push({kind:b.dataset.kind,x:L+course.gap/2,y:b.dataset.kind==='hoop'?3:0,size:1,rot:0});selected=course.objects.length-1;sync();persist()});
-$('gapEdit').oninput=e=>{course.gap=+e.target.value;layout()};
-for(const [id,k] of [['sizeEdit','size'],['heightEdit','y'],['rotEdit','rot']])$(id).oninput=e=>{if(course.objects[selected]){course.objects[selected][k]=+e.target.value;persist()}};
-$('deleteEdit').onclick=()=>{if(selected>=0)course.objects.splice(selected,1);selected=-1;sync();persist()};
 const oldDown=canvas.onpointerdown,oldMove=canvas.onpointermove,oldUp=canvas.onpointerup,oldCancel=canvas.onpointercancel;
-canvas.onpointerdown=e=>{if(!editing)return oldDown(e);if(paused||phase!=='draw')return;const p=[e.clientX,e.clientY];let best=Infinity;selected=-1;course.objects.forEach((o,i)=>{const d=dist(p,P(o.x,o.y+(o.kind==='wall'?1.5*o.size:0)));if(d<max(25,U*2*o.size)&&d<best){best=d;selected=i}});if(selected>=0)drag='object';else if(dist(p,P(land,0))<max(35,U*2))drag='finish';if(drag)canvas.setPointerCapture(e.pointerId);sync()};
-canvas.onpointermove=e=>{if(!editing)return oldMove(e);if(!drag)return;const [x,y]=strokePoint(e.clientX,e.clientY);if(drag==='finish'){course.gap=clamp(x-L,2,35);layout()}else if(course.objects[selected]){const o=course.objects[selected];o.x=clamp(x,L+.5,L+35);o.y=clamp(y-(o.kind==='wall'?1.5*o.size:0),0,12);persist()}sync()};
-canvas.onpointerup=e=>{if(!editing)return oldUp(e);drag=null};canvas.onpointercancel=e=>{if(!editing)return oldCancel(e);drag=null};
+const deck={halfLength:1.6,halfWidth:2.5,thickness:.35};
+function handlePoint(o){
+  const height={wall:1.5,tunnel:3.15,platform:deck.thickness,hoop:0};
+  return P(o.x,o.y+height[o.kind]*o.size);
+}
+canvas.onpointerdown=e=>{
+  if(!editing)return oldDown(e);
+  if(paused||phase!=='draw'||drag||e.button!==0)return;
+  const p=[e.clientX,e.clientY];
+  // Prefer the closest handle, even when the finish line is near a piece.
+  const distance=dist(p,P(land,0));
+  const finish=distance<max(30,U*2);
+  let best=finish?distance:Infinity;
+  selected=-1;
+  course.objects.forEach((o,i)=>{
+    const d=dist(p,handlePoint(o));
+    if(d<max(25,U*2*o.size)&&d<=best){best=d;selected=i}
+  });
+  if(selected>=0||finish){
+    const [x,y]=strokePoint(...p),o=course.objects[selected];
+    drag={id:e.pointerId,dx:(o?o.x:land)-x,dy:(o?o.y:0)-y};
+    canvas.setPointerCapture(e.pointerId);
+  }
+  sync();
+};
+canvas.onpointermove=e=>{
+  if(!editing)return oldMove(e);
+  if(paused||drag?.id!==e.pointerId)return;
+  const [x,y]=strokePoint(e.clientX,e.clientY),o=course.objects[selected];
+  if(o){
+    o.x=clamp(x+drag.dx,L+.5,L+35);
+    o.y=clamp(round((y+drag.dy)*5)/5,0,12);
+  }else{
+    // Keep the projection fixed under the pointer until release.
+    course.gap=levelGap=clamp(round((x+drag.dx-L)*2)/2,2,35);
+    land=L+levelGap;
+  }
+  sync();
+};
+function stopDrag(e){
+  if(drag?.id!==e.pointerId)return;
+  drag=null;layout();persist();
+}
+canvas.onpointerup=e=>editing?stopDrag(e):oldUp(e);
+canvas.onpointercancel=canvas.onlostpointercapture=e=>editing?stopDrag(e):oldCancel(e);
 function sandboxObstacle(o,i){const a=o.rot*PI/180,c=cos(a),s=sin(a),k=o.size;const Q=(x,y,z)=>P(o.x+k*(x*c-z*s),o.y+k*y,k*(x*s+z*c));const F=(p,col)=>path(p.map(q=>Q(...q)),col,'#173450',2);
 if(o.kind==='hoop'){const p=Array.from({length:65},(_,j)=>Q(0,2.3*cos(j*TAU/64),2.3*sin(j*TAU/64)));line(p,'#173450',max(3,U*k*.36));line(p,'#ff7925',max(2,U*k*.23))}
-else{const h=o.kind==='wall'?3:o.kind==='tunnel'?3.4:.35,w=o.kind==='platform'?2.5:1.7,d=o.kind==='wall'?.25:1.6,b=o.kind==='tunnel'?h-.5:0;const sides=[[[-d,b,-w],[-d,h,-w],[-d,h,w],[-d,b,w]],[[d,b,-w],[d,b,w],[d,h,w],[d,h,-w]],[[-d,b,-w],[d,b,-w],[d,h,-w],[-d,h,-w]],[[-d,b,w],[-d,h,w],[d,h,w],[d,b,w]]];const depth=p=>p.reduce((sum,q)=>sum+(q[0]*s+q[2]*c)*ca-(q[0]*c-q[2]*s)*sa,0)/p.length;sides.sort((a,b)=>depth(a)-depth(b));for(const side of sides)F(side,'#5486ad');F([[-d,h,-w],[d,h,-w],[d,h,w],[-d,h,w]],o.kind==='platform'?'#ffe15a':'#a3d9f6');if(o.kind==='tunnel')for(const z of [-w,w])line([Q(-d,0,z),Q(-d,h,z)],'#173450',max(3,U*k*.2))}
-if(editing&&i===selected)dot(...P(o.x,o.y),max(5,U*.2),'#ffdf21','#173450',2)}
+else{const h=o.kind==='wall'?3:o.kind==='tunnel'?3.4:deck.thickness,w=o.kind==='platform'?deck.halfWidth:1.7,d=o.kind==='wall'?.25:o.kind==='platform'?deck.halfLength:1.6,b=o.kind==='tunnel'?h-.5:0;const sides=[[[-d,b,-w],[-d,h,-w],[-d,h,w],[-d,b,w]],[[d,b,-w],[d,b,w],[d,h,w],[d,h,-w]],[[-d,b,-w],[d,b,-w],[d,h,-w],[-d,h,-w]],[[-d,b,w],[-d,h,w],[d,h,w],[d,b,w]]];const depth=p=>p.reduce((sum,q)=>sum+(q[0]*s+q[2]*c)*ca-(q[0]*c-q[2]*s)*sa,0)/p.length;sides.sort((a,b)=>depth(a)-depth(b));for(const side of sides)F(side,'#5486ad');F([[-d,h,-w],[d,h,-w],[d,h,w],[-d,h,w]],o.kind==='platform'?'#ffe15a':'#a3d9f6');if(o.kind==='tunnel')for(const z of [-w,w])line([Q(-d,0,z),Q(-d,h,z)],'#173450',max(3,U*k*.2))}
+if(editing&&i===selected)dot(...handlePoint(o),max(6,U*.23),'#fff','#173450',3)}
 obstacle=(front=false)=>{if(!front)course.objects.forEach(sandboxObstacle)};
-const originalEdit=edit;edit=()=>{originalEdit();setEditing(false)};
-newLevel=()=>{mode='jump';guideHeight=3.5;v=13;guide=route(Array.from({length:N+1},(_,i)=>[i*L/N,guideHeight*pow(i/N,1.65)]));gate={x:Infinity,y:0,passed:false};stars=[];$('level').textContent='Sandbox';$('points').textContent=score.toLocaleString();failed=0;edit();layout()};
-const oldGo=go;go=()=>{setEditing(false);oldGo()};$('done').onclick=go;
-const oldDialog=dialog;dialog=kind=>{oldDialog(kind);if(kind==='win'||kind==='miss'){$('detail').textContent=kind==='win'?'Course cleared! Try another ramp or edit your course.':missTip;$('action').textContent='Back to course';$('action').onclick=()=>{closeDialog();const keep=ramp;edit();ramp=keep; $('prompt').hidden=!!ramp}}};
+newLevel=()=>{
+  mode='jump';guideHeight=3.5;v=13;
+  guide=route(Array.from({length:N+1},(_,i)=>[i*L/N,guideHeight*pow(i/N,1.65)]));
+  gate={x:Infinity,y:0,passed:false};stars=[];
+  $('level').textContent='Sandbox';$('points').textContent=score.toLocaleString();
+  failed=0;
+  nominal=levelGap=course.gap;land=L+nominal;
+  edit();resize();
+};
 const oldSim=simulate;
-let support=null, airOrigin=null, departed=null;
+let support=null, airOrigin=null;
+
+// At z=0, intersect the rotated deck with the driving line. Expand that
+// interval by the wheelbase: the front axle arrives first, the rear leaves last.
 function platformBounds(o){
- const a=o.rot*PI/180,k=o.size;
- const c=abs(cos(a)),sn=abs(sin(a));
- const half=min(c>1e-8?1.6*k/c:Infinity,sn>1e-8?2.5*k/sn:Infinity);
- return {left:o.x-half,right:o.x+half,top:o.y+.35*k};
+  const angle=o.rot*PI/180;
+  const half=o.size*min(deck.halfLength/abs(cos(angle)),deck.halfWidth/abs(sin(angle)));
+  return {left:o.x-half-frontAxle,right:o.x+half-rearAxle,top:o.y+deck.thickness*o.size};
 }
-function platformLanding(x0,y0,x1,y1,objects){
- let best=null;
- if(y1>=y0)return null;
- for(const o of objects){
-  if(o.kind!=='platform')continue;
-  const b=platformBounds(o);
-  if(y0<b.top||y1>b.top)continue;
-  const f=(y0-b.top)/(y0-y1),x=x0+(x1-x0)*f;
-  if(x>=b.left&&x<=b.right&&(!best||f<best.f))best={o,b,x,f};
- }
- return best;
+function platformSurfaces(objects){
+  const bounds=objects.filter(o=>o.kind==='platform').map(platformBounds);
+  bounds.sort((a,b)=>b.top-a.top||a.left-b.left);
+  // Join level sections before launch so there is no airborne frame at a seam.
+  const surfaces=[];
+  for(const b of bounds){
+    const prev=surfaces.at(-1);
+    if(prev&&prev.top===b.top&&b.left<=prev.right)prev.right=max(prev.right,b.right);
+    else surfaces.push(b);
+  }
+  return surfaces;
+}
+function platformLanding(x0,y0,x1,y1){
+  if(y1>=y0)return null;
+  // Highest first is the earliest contact on a descending path.
+  for(const surface of flight.surfaces){
+    const {left,right,top}=surface;
+    if(y1>top)continue;
+    // A low deck touching the ramp can be driven onto like a curb.
+    const step=x0===L&&left<=L&&top-y0<=wheelRadius;
+    if(y0<top&&!step)continue;
+    const x=mix(x0,x1,max(0,(y0-top)/(y0-y1)));
+    // Exclude the departure point so we cannot land on the same edge again.
+    if(x>=left&&x<right)return {surface,x};
+  }
+  return null;
 }
 function sandboxCamera(dt){
  focus=car.x;pan+=(car.x-2.8-pan)*min(1,dt*4.7);zoom+=(1.24-zoom)*dt*3;
@@ -883,34 +1082,42 @@ function sandboxCamera(dt){
  particles=particles.filter(p=>p.life>0);
 }
 function finishCourse(){
- phase='roll';time=0;score+=100;$('points').textContent=score.toLocaleString();save(level);burst(car.x,.35,38);
+ score+=100;$('points').textContent=score.toLocaleString();save(level);
+ if(phase==='platform'){dialog('win');return}
+ phase='roll';time=0;burst(car.x,.35,38);
 }
 simulate=dt=>{
- if(phase==='draw'||phase==='drive'){support=null;airOrigin=null;departed=null;oldSim(dt);return}
  if(phase!=='air'&&phase!=='platform'){oldSim(dt);return}
  clock+=dt;time+=dt;
  const px=car.x,py=car.y;
  if(phase==='platform'){
-  const b=platformBounds(support);
-  car.x+=flight.vx*dt*.86;car.y=b.top;car.a=0;car.scale=1;
-  car.spin+=(car.x-px)/.57;
-  if(car.x>=land&&car.x<=b.right){dialog('win');score+=100;$('points').textContent=score.toLocaleString();save(level);return}
-  if(car.x>=b.right){car.x=b.right;airOrigin={x:car.x,y:car.y,vy:0};departed=support;support=null;phase='air';time=0}
+  car.x=min(support.right,car.x+flight.vx*dt*.86);
+  car.y=support.top;car.a=0;
+  car.spin+=(car.x-px)/wheelRadius;
+  if(car.x===support.right&&car.x<land){
+   airOrigin={x:car.x,y:car.y,vy:0};
+   support=null;phase='air';time=0;
+  }
  }else{
   const t=time*.86,origin=airOrigin||{x:L,y:flight.h,vy:flight.vy};
   car.x=origin.x+flight.vx*t;car.y=origin.y+origin.vy*t-gravity*t*t/2;
   car.a=airOrigin?-.14*ease(t/.85):flight.angle*(1-ease(t/.72))-.14*ease(t/.85);
-  car.spin+=dt*v/.57;car.scale=1;
-  const hit=platformLanding(px,py,car.x,car.y,course.objects.filter(o=>o!==departed));
-  if(hit){car.x=hit.x;car.y=hit.b.top;car.a=0;support=hit.o;departed=null;phase='platform';time=0}
+  car.spin+=dt*v/wheelRadius;car.scale=1;
+  const hit=platformLanding(px,py,car.x,car.y);
+  if(hit){
+   support=hit.surface;
+   car.x=hit.x;car.y=support.top;car.a=0;phase='platform';time=0;
+  }
   else if(car.y<=0&&origin.vy-gravity*t<0){car.y=0;if(car.x>=land-.48){car.x=max(land,car.x);finishCourse()}else miss('Try a higher ramp!')}
  }
  if(phase==='air'||phase==='platform')for(const o of course.objects){
+  if(o.kind==='platform')continue;
   const a=o.rot*PI/180,k=o.size,c=abs(cos(a)),sn=abs(sin(a));
   const half=(o.kind==='wall'?.25:1.6)*k*c+1.7*k*sn;
   if(o.kind==='hoop'){if(px<o.x&&car.x>=o.x&&abs(car.y+1-o.y)>max(.1,2.3*k-.8)){miss('Missed the hoop!');break}}
-  else if(o.kind!=='platform'&&abs(car.x-o.x)<=half&&car.y+1.6>o.y+(o.kind==='tunnel'?2.9*k:0)&&car.y<o.y+(o.kind==='tunnel'?3.4:3)*k){miss('Hit an obstacle!');break}
+  else if(abs(car.x-o.x)<=half&&car.y+1.6>o.y+(o.kind==='tunnel'?2.9*k:0)&&car.y<o.y+(o.kind==='tunnel'?3.4:3)*k){miss('Hit an obstacle!');break}
  }
+ if(phase==='platform'&&car.x>=land)finishCourse();
  sandboxCamera(dt);
 };
 newLevel();requestAnimationFrame(frame);
