@@ -58,7 +58,7 @@ p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2
 </head>
 <body>
 <main>
-<canvas id="world" aria-label="Sketch a ramp from the yellow dot toward the end of the road. Draw a circle for a loop. You can also use the up and down keys to shape your ramp and Enter to drive."></canvas>
+<canvas id="world" aria-label="Sketch a ramp from the yellow dot along the dotted line. Draw a circle for a loop. You can also use the up and down keys to shape your ramp and Enter to drive."></canvas>
 <svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
 <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff581"/><stop offset=".52" stop-color="#ffdf2d"/><stop offset="1" stop-color="#ff9d04"/></linearGradient>
 <symbol id="star" viewBox="0 0 40 40"><path d="M20 2 26 13 38 15 29 24 31 37 20 31 9 37 11 24 2 15 14 13Z" fill="url(#gold)" stroke="#7f4509" stroke-width="3" stroke-linejoin="round"/><path d="M20 8 17 17 9 17 16 20Z" fill="#fff"/></symbol>
@@ -86,7 +86,7 @@ p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2
 <button id="loop"><svg viewBox="0 0 32 32"><path d="M2 25H13C31 25 28 6 16 6S1 25 19 25H30" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>Loop</button>
 <button id="done" class="primary"><svg viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>Done!</button>
 </nav>
-<span id="version">v1.1.0</span>
+<span id="version">v1.2.0</span>
 <section id="overlay" hidden>
 <div id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
 <div id="stars"></div><h2 id="title"></h2><p id="detail"></p>
@@ -106,8 +106,8 @@ try{
   if(s&&Number.isSafeInteger(s.level)&&s.level>0&&Number.isSafeInteger(s.score)&&s.score>=0){level=s.level;score=s.score}
 }catch{}
 function save(next){try{localStorage.setItem(key,JSON.stringify({level:next,score}))}catch{}}
-let W,H,D,U,base,origin,phase='draw',paused=false,clock=0,time=0,tilt=0,zoom=1,pan=0,focus=0;
-let ramp=null,guide,stroke=null,stars=[],particles=[],car,flight,levelGap,land,raise,v,failed=0;
+let W,H,D,U,base,origin,phase='draw',paused=false,clock=0,time=0,zoom=1,pan=0,focus=0;
+let ramp=null,guide,stroke=null,stars=[],particles=[],car,flight,levelGap,land,v,failed=0;
 const L=10, N=80, gravity=13;
 // A stroke is a list of points in drawing order. Distance along the line
 // controls the car, so it can visit the same x coordinate many times.
@@ -152,17 +152,16 @@ function launch(a){
   const angle=atan(clamp(.76*slope+.24*h*.15,-.32,.96));
   const speed=v*(1-.022*max(0,h-3));
   const vx=speed*cos(angle),vy=speed*sin(angle);
-  const d=vy*vy+2*gravity*(h-raise);
+  const d=vy*vy+2*gravity*h;
   const range=d<0?-1:vx*(vy+sqrt(d))/gravity;
   return {h,vx,vy,angle,range,y:t=>h+vy*t-gravity*t*t/2};
 }
 let mode,gate,nominal,slide,tip,missTip,guideHeight;
-const prompts={jump:'Draw your ramp!',hoop:'Through the hoop!',tunnel:'Duck under!',moving:'Catch the landing!',loop:'Draw a loop!'};
+const prompts={jump:'Draw your ramp!',hoop:'Through the hoop!',tunnel:'Duck under!',moving:'Chase the flag!',loop:'Draw a loop!'};
 function newLevel(){
   const difficulty=1-Math.exp(-(level-1)/16);
   mode=['jump','hoop','tunnel','moving','loop','hoop','moving','tunnel'][(level-1)%8];
   const variation=sin(level*2.8);
-  raise=level<3?0:mode==='tunnel'?-.85:mode==='hoop'?1.2+.45*variation:variation;
   guideHeight=mode==='hoop'?4.7+.45*variation:mode==='tunnel'?1.4+.25*variation:mode==='moving'?3.6+.53*variation:2.65+1.1*difficulty;
   v=10.2+2.8*difficulty+(mode==='tunnel'?1.7:0);
   const exponent=mode==='tunnel'?1.15:mode==='hoop'?1.93:1.65;
@@ -181,7 +180,7 @@ function newLevel(){
   failed=0; edit(); resize();
 }
 function edit(){
-  phase='draw'; time=tilt=pan=focus=0; zoom=1; stroke=null; ramp=null; particles=[];
+  phase='draw'; time=pan=0;focus=(L+nominal)/2; zoom=1; stroke=null; ramp=null; particles=[];
   gate.passed=false;missTip='';
   car={x:-5.4,y:0,a:0,spin:0,d:-5.4,scale:1};stars.forEach(s=>s.got=false);
   $('controls').hidden=false; $('prompt').hidden=false;
@@ -190,8 +189,8 @@ function edit(){
 function resize(){
   W=canvas.clientWidth; H=canvas.clientHeight;D=min(window.devicePixelRatio||1,2,Math.sqrt(4300000/(W*H)));
   canvas.width=round(W*D);canvas.height=round(H*D);ctx.setTransform(D,0,0,D,0,0);
-  U=min(W/(L+nominal+19),H/19.7);
-  origin=(W-(L+nominal)*U)/2; base=H*(W/H<.8?.64:.666);
+  U=min(W/((L+nominal+19)*.925),H/21.5);
+  origin=(W-(L+nominal)*U)/2+.044*W; base=H*(W/H<.8?.62:.647);
   paintScenery();
 }
 
@@ -276,7 +275,8 @@ function finishRamp(raw){
   return route(pts,loops);
 }
 function sample(e){
-  const x=clamp((e.clientX-origin)/U,0,L),y=clamp((base-e.clientY)/U,0,8.4);
+  const [u,h]=strokePoint(e.clientX,e.clientY);
+  const x=clamp(u,0,L),y=clamp(h,0,8.4);
   const nodes=stroke.nodes;
   if(nodes.length&&dist(nodes.at(-1),[x,y])<.047)return;
   stroke.length+=nodes.length?dist(nodes.at(-1),[x,y]):0;
@@ -370,28 +370,25 @@ function paintScenery(){
     let x=(i*.24-.05)*W,y=(.46+rng()*.07)*H;
     cloud(x,y,S*(.001+rng()*.0016));
   }
-  function mountain(x,y,s){
-    g.save();g.translate(x,y);g.scale(s,s);
-    path([[-1.4,1],[-.73,.46],[-.6,.45],[-.33,.19],[-.22,.18],[0,0],[.48,.3],[.53,.29],[1.35,1]],'#9cdbef');
-    path([[0,0],[.48,.3],[.53,.29],[1.35,1],[.03,1],[.28,.65],[-.07,.52],[.15,.31]],'#78bee1');
-    path([[-.6,.45],[-.33,.19],[-.22,.18],[0,0],[.48,.3],[.53,.29],[.69,.43],[.29,.32],[.35,.46],[.01,.24],[-.13,.31],[-.1,.2],[-.33,.32]],'#f3fcff');
-    path([[0,0],[.48,.3],[.53,.29],[.69,.43],[.29,.32],[.35,.46],[.08,.28]],'#c7eef9');
-    g.restore();
-  }
-  const m=max(.42*H,.28*W);
-  for(const [x,y,s] of [[.02,.4,1],[.34,.49,.8],[.71,.47,.8],[.97,.38,1],[.17,.42,1.1],[.82,.43,1]])mountain(W*x,H*y,s*m);
-  for(let k=0;k<3;k++){
-    const color=['#79c9d0','#4eb1ba','#238e9c'][k];
+  // The field meets a row of pines at a distant, level horizon.
+  for(let i=0;i<3;i++){
     const hill=[];
-    for(let x=-5;x<=W+6;x+=5){
-      const p=x/W,y=H*(.55+.081*k+.11*sin(p*PI)+.032*sin(p*17+k*4)+.014*cos(p*26+k));
+    for(let x=-4;x<=W+6;x+=4){
+      const p=x/W;
+      const y=H*(.357+.038*i+.033*cos(8*p+i*3)+.008*sin(22*p));
       hill.push([x,y]);
-      if(k&&rng()<.63)pine(x,y+3,H*(.014+rng()*.036)*k,color);
     }
-    path([...hill,[W,H],[0,H]],color)
+    path([...hill,[W,H],[0,H]],['#82c8af','#65bb84','#479965'][i]);
   }
-  rect(0,.845*H,W,.16*H,grad(H*.845,H,'#8aefee','#35c0de','#1784bb'));
-  for(let i=0;i<80;i++)rect(rng()*W,(.845+.155*rng())*H,(.006+.058*rng())*W,1+rng()*2,'#defefe77');
+  for(let i=0;i<120;i++){
+    let x=rng()*W,y=.434*H,h=(.022+rng()*.072)*S;
+    pine(x,y,h,'#368967','#46a267');
+  }
+  rect(0,.43*H,W,H*.57,grad(.43*H,H,'#c2ee70','#90d948','#6ec63f','#52ab42'));
+  for(let i=0;i<235;i++){
+    const x=rng()*W,y=(.43+rng()*.01)*H;
+    oval(x,y,rng()*.014*W,1+rng()*S*.003,'#58a44540');
+  }
   for(let i=0;i<4;i++){
     let x=W*(.56+.035*i),y=H*(.16+.028*abs(i-1)+.011*i),s=S*(.008-(i%2)*.002);
     line([[x-s,y-s*.23],[x,y+s*.2],[x+s,y-s*.36]],'#318bc2',max(1.5,S*.003));
@@ -409,72 +406,108 @@ function balloon(x,y,s){
   oval(-8,-15,4,2,'#ffffff88');g.restore();
 }
 
-// 3D model space uses metres. The side view eases into a raised, oblique camera.
+// The editor and the car share one perspective camera. The ramp stands on
+// the centre line (z = 0) of the course, with y measured up from the grass.
+const yaw=.515,pitch=.392,ca=cos(yaw),sa=sin(yaw),cb=cos(pitch),sb=sin(pitch),lens=78;
 function P(x,y,z=0){
-  const d=x-focus, a=tilt*.53, b=tilt*.32;
-  const horizontal=d*cos(a)+z*sin(a), depth=z*cos(a)-d*sin(a);
-  const perspective=1/max(.22,1-(depth*cos(b)+y*sin(b))*tilt/63);
-  return [origin+(focus-pan)*U+horizontal*U*zoom*perspective,
-          base+(depth*sin(b)-y*cos(b))*U*zoom*perspective];
+  const d=x-focus, across=d*ca+z*sa, depth=z*ca-d*sa;
+  const scale=U*zoom/max(.18,1-(depth*cb+y*sb)/lens);
+  return [origin+(focus-pan)*U+across*scale,base+(depth*sb-y*cb)*scale];
+}
+// Intersect the finger's viewing ray with the same vertical plane used
+// for the yellow centre stripe, including perspective and camera pitch.
+function strokePoint(px,py){
+  const sx=(px-origin-(focus-pan)*U)/(U*zoom), sy=(py-base)/(U*zoom);
+  const q=1/(1-(sx*sa/ca+sy*sb)/(lens*cb));
+  return [focus+sx*q/ca,-q*(sy+sx*sa*sb/ca)/cb];
 }
 const face=(ps,c,b,w)=>path(ps.map(p=>P(...p)),c,b,w);
-function cliff(edge,dir,h){
-  const front=2.48,far=-2.48;
-  const at=(x,y,z=front)=>P(edge+dir*x,h+y,z);
-  const slab=(v,c)=>path(v.map(p=>at(...p)),c);
-  const R=W/U+30;
-  slab([[0,0],[R,0],[R,-90],[0,-90]],'#724339');
-  let seed=33;
-  const rng=()=>((seed=seed*16807%2147483647)/2147483647);
-  const colors=['#cb7544','#b45838','#9f4f3c','#864134','#633944'];
-  for(let i=0;i<5;i++){
-    let y=-.5-i*1.9;
-    slab([[0,y],[R,y],[R,y-2.04],[0,y-2.04]],colors[i]);
-    for(let x=0;x<30;){
-      const w=1.1+2.5*rng(),r=rng(),q=.35+.55*rng();
-      slab([[x,y],[x+w,y],[x+w*q,y-.34-r],[x,y-1.6]],'#ffcf7828');
-      slab([[x+.05,y-1.9],[x+w*q,y-.34-r],[x+w,y-.36],[x+w,y-1.9]],'#451d371e');
-      slab([[x+w*.3,y-.27],[x+w*.41,y-.42],[x+w*.55,y-.36],[x+w*.49,y-.19]],'#60243330');
-      x+=w;
-    }
-  }
-  if(dir>0)slab([[0,0,far],[0,0],[0,-90],[0,-90,far]],'#583442');
-  // Turf and roadway
-  if(tilt>.001){
-    slab([[0,0,far],[R,0,far],[R,0],[0,0]],'#414b63');
-    for(let i=0;i<21;i++)slab([[.8+3*i,.012,-.08],[2.4+3*i,.012,-.08],[2.4+3*i,.012,.08],[.8+3*i,.012,.08]],'#ffe486');
-    for(let z of [-2.29,2.11])slab([[0,.02,z],[R,.02,z],[R,.02,z+.16],[0,.02,z+.16]],'#f7feff');
-    if(dir>0)slab([[0,0,far],[0,0],[0,-.6],[0,-.6,far]],'#1b273d');
-  }
-  slab([[0,-.36],[R,-.36],[R,-1.29],[0,-1.29]],'#377927');
-  for(let x=0;x<31;x+=.56){
-    const len=.35+rng()*.61;
-    slab([[x,-1],[x+.57,-1],[x+.35,-1-len*.65],[x+.13,-1-len]],'#377927');
-    slab([[x,-.68],[x+.57,-.68],[x+.4,-.9-len*.48],[x+.16,-.97-len*.5]],'#83c82c');
-  }
-  for(let [a,b,c] of [[-.57,-1.04,'#85d62a'],[-.51,-.77,'#b5eb37'],[0,-.58,'#1b3043'],[0,-.41,'#415165'],[0,-.085,'#b4c0c7']])
-    slab([[0,a],[R,a],[R,b],[0,b]],c);
-  for(let j=0;j<5;j++){
-    let x=.06+j*.57;
-    slab([[x,-.03],[x+.34,-.03],[x+.56,-.52],[x+.22,-.52]],'#ffcd20')
-  }
+function turfRect(x,z,l,w,c){
+  face([[x,0,z],[x+l,0,z],[x+l,0,z+w],[x,0,z+w]],c);
 }
-function trees(){
-  for(let dir of [-1,1]){
-    const x=dir<0?0:land,h=dir<0?0:raise;
-    for(let [n,t] of [[11,3.4],[8.8,4.4],[7.45,2.65],[14,6.6],[18,4.1]]){
-      const p=P(x+n*dir,h-.1,-2.39);
-      pine(...p,t*U*zoom,'#17675b','#29935d');
-    }
-    for(let i=0;i<10;i++){
-      let p=P(x+dir*(6.1+i*.95),h,-2.5);oval(...p,.76*U,.52*U,'#4aaa4c');
+function shade(x,z,l,w,alpha){
+  const points=[];
+  for(let i=0;i<18;i++)points.push(P(x+l*cos(i*TAU/18),0,z+w*sin(i*TAU/18)));
+  path(points,'rgba(22,70,44,'+alpha+')');
+}
+function marker(x,z){
+  const [cx,cy]=P(x,0,z),k=cy-P(x,1,z)[1];
+  shade(x+.09,z,.52,.32,.24);
+  g.save();g.translate(cx,cy);g.scale(k,k);
+  path([[-.48,0],[-.35,-.17],[.38,-.17],[.48,0],[.28,.1],[-.41,.1]],'#683e26');
+  path([[-.34,-.06],[-.07,-1.03],[.07,-1.03],[.34,-.06]],'#ff6a1b','#ba491c',.036);
+  path([[-.21,-.5],[-.16,-.72],[.16,-.72],[.21,-.5]],'#fff');
+  path([[.01,-.97],[.07,-.97],[.34,-.06],[.14,-.06]],'#93291b44');
+  g.restore();
+}
+function meadow(){
+  const k=U*zoom;
+  // Project the mowing stripes and tufts onto the flat field. Fade the far
+  // edge into the tree line instead of drawing any cliffs or pits.
+  g.save();g.beginPath();g.rect(0,H*.435,W,H);g.clip();
+  for(let i=-12;i<=13;i++){
+    turfRect(i*6.6,-85,3.3,124,'#27641a12');
+  }
+  rect(0,H*.435,W,.104*H,grad(H*.435,H*.539,'#c2ee70','#c2ee7000'));
+  let seed=418;
+  const rng=()=>((seed=seed*16807%2147483647)/2147483647);
+  for(let i=0;i<405;i++){
+    const x=rng()*85-28,z=rng()*43-22;
+    const [sx,sy]=P(x,0,z),r=(.07+.12*rng())*k;
+    if(sx<0||sx>W||sy<H*.45||sy>H||abs(z)<3.7)continue;
+    const color=i%3?'#378b3599':'#edff8abb';
+    if(i%4)path([[sx-r,sy],[sx-1.6*r,sy-.99*r],[sx-.32*r,sy-.3*r],[sx,sy-1.15*r],[sx+.39*r,sy-.38*r],[sx+1.38*r,sy-.89*r],[sx+.8*r,sy]],color);
+    else oval(sx,sy,r*1.9,.21*r,'#32763026');
+    if(i%17===0){
+      dot(sx,sy-1.23*r,.56*r,'#fffceb');dot(sx,sy-1.23*r,.25*r,'#ffbd06');
     }
   }
+  g.restore();
+  // White chalk, two launch cones and a checkered landing line.
+  turfRect(-14,-2.22,14+L,4.44,'#e0fa723d');
+  turfRect(land,-2.22,17,4.44,'#0db76e66');
+  for(let s of [-1,1]){
+    const z=2.22*s;
+    turfRect(-14,z-.06,14+L,.12,'#ffffffdf');
+    turfRect(land,z-.06,17,.12,'#ffffffee');
+    for(let x=L;x<land-.4;x+=1.1)turfRect(x,z-.046,min(.55,land-x),.092,'#fffacaab');
+    marker(L,z*1.18);
+  }
+  turfRect(L-.1,-2.23,.2,4.46,'#fff');
+  turfRect(land-.07,-2.32,1.23,4.64,'#fff');
+  for(let j=0;j<8;j++)turfRect(land+(j%2)*.55,-2.2+j*.55,.55,.55,'#1c314a');
+  if(mode==='moving'){
+    turfRect(land+1.21,-2.22,.2,4.44,'#ffbd0b');
+    for(const side of [-1,1])marker(land,side*2.7);
+  }
+  // The shadow under a drawn track makes steep ramps easier to judge.
+  if(ramp||stroke){
+    const nodes=stroke?.nodes||ramp.nodes;
+    if(nodes.length>1){
+      const shadowZ=1.15;
+      let far=0;
+      for(const p of nodes)far=max(far,p[0]+p[1]*.19);
+      turfRect(0,-shadowZ,far,2*shadowZ,'#1c5c393a');
+    }
+  }
+  shade(car.x+.12*car.y,.08,2.55*car.scale,1.19*car.scale,.34/(1+.25*car.y));
+}
+function distanceLabel(){
+  const p=P(L,0,3.45),q=P(land,0,3.45);
+  const r=clamp(.56*U,12,22),length=dist(p,q),text=(round(levelGap*10)/10)+' m';
+  g.save();g.translate((p[0]+q[0])*.5,(p[1]+q[1])*.5);g.rotate(Math.atan2(q[1]-p[1],q[0]-p[0]));
+  g.font='900 '+r+'px system-ui';g.textAlign='center';g.textBaseline='middle';
+  const pad=g.measureText(text).width*.5+.3*r;
+  for(const side of [-1,1]){
+    let x=side*length/2;
+    line([[x,-r*.36],[x,r*.36]],'#fff',2);line([[x,0],[side*pad,0]],'#fff',2);
+  }
+  g.lineWidth=.29*r;g.strokeStyle='#215635';g.strokeText(text,0,0);g.fillStyle='white';g.fillText(text,0,0);g.restore();
 }
 function flag(){
-  const pole=land+2.85,top=raise+4.1,z=-1.98;
+  const pole=land+2.65,top=4.25,z=-2.38;
   const F=(x,y)=>P(pole+x,top+y,z);
-  line([F(0,-4.15),F(0,0)],'#1a3047',U*.15);
+  line([F(0,-4.25),F(0,0)],'#1a3047',U*.15);
   line([F(-.02,-4.1),F(-.02,0)],'#f8ffff',U*.044);
   dot(...F(0,.04),U*.155,'#ffcf19','#493b2b',U*.047);
   const at=(i,j)=>F(i*.45,.12*sin(i*1.12+clock*3)-.14-j*.445);
@@ -486,29 +519,34 @@ function flag(){
 function track(){
   const drawing=stroke&&stroke.nodes.length;
   const points=drawing?stroke.nodes:(ramp||guide).nodes;
-  const width=phase==='draw'?0:tilt*(ramp.loops.length?1.05:1.72);
+  const width=drawing?1.13:(ramp||guide).loops.length?1.05:1.43;
+  const middle=points.map(([x,y])=>P(x,y));
   const road=points.map(([x,y])=>P(x,y,width));
+  const rear=points.map(([x,y])=>P(x,y,-width));
+  const k=U*zoom;
   if(!ramp&&!drawing){
+    // Translucent preview shows the slope and width while leaving a
+    // single, unambiguous dashed centre line for tracing.
+    path([...rear,...road.slice().reverse()],'#e9faff68');
+    for(const edge of [rear,road])line(edge,'#ffffffac',max(1,k*.032));
     g.setLineDash([U*.27,U*.29]);
-    line(road,'#0c456baa',max(3,U*.17));line(road,'#fff',max(1.8,U*.095));
+    line(middle,'#173753ca',max(3,U*.185));line(middle,'#fff',max(1.8,U*.104));
     g.setLineDash([]);
-    dot(...road.at(-1),.25*U,'#fff','#183f61',.085*U);
+    dot(...middle.at(-1),.25*U,'#fff','#183f61',.085*U);
   }else{
-    if(width>.001){
-      const rear=points.map(([x,y])=>P(x,y,-width));
-      // Separate strips avoid filling in the hole when a track doubles back.
-      for(let i=1;i<road.length;i++){
-        const color=points[i][0]<points[i-1][0]?'#283450':'#465575';
-        path([rear[i-1],rear[i],road[i],road[i-1]],color,color,.85);
-      }
-      line(rear,'#ffb315',max(1.3,U*.077));
-      for(let i=3;i<road.length-5;i+=12){
-        line(points.slice(i,i+6).map(([x,y])=>P(x,y)),'#fff4af',max(1.3,U*.077));
-      }
+    for(let i=1;i<road.length;i++){
+      const color=points[i][0]<points[i-1][0]?'#283450':'#465575';
+      path([rear[i-1],rear[i],road[i],road[i-1]],color,color,.85);
     }
     const pen=clamp(U*.098,2.25,4.1)*zoom;
-    line(road,'#142e4a',pen*2.05);line(road,'#ffdc26',pen);
-    if(phase==='draw')dot(...road.at(-1),pen*1.8,'#ffda19','#162d4c',pen*.62);
+    line(rear,'#172d46',pen*1.4);line(rear,'#ffd049',pen*.73);
+    line(road,'#132a47',pen*1.9);line(road,'#ffb618',pen);
+    if(phase==='draw'){
+      line(middle,'#ffef8e',pen*.93);
+      dot(...middle.at(-1),pen*1.85,'#ffda19','#162d4c',pen*.62);
+    }else{
+      g.setLineDash([k*.54,k*.57]);line(middle,'#fff4af',max(1.4,k*.08));g.setLineDash([]);
+    }
   }
   if(phase==='draw'){
     const start=P(0,0);
@@ -540,7 +578,7 @@ function obstacle(front=false){
   if(mode==='tunnel'&&!front){
     const roof=y+2.07,l=x-1.7,r=x+1.7;
     const panel=(z,h)=>[[l,h,z],[r,h,z],[r,h+.95,z],[l,h+.95,z]];
-    for(let edge of [l,r])line([P(edge,roof,-2),P(edge,-40,-2)],'#3d546790',k*.23);
+    for(let edge of [l,r])line([P(edge,roof,-2),P(edge,0,-2)],'#3d546790',k*.23);
     face([[l,roof+.95,-2],[r,roof+.95,-2],[r,roof+.95,2],[l,roof+.95,2]],'#99daf4','#173450',2);
     face([[l,roof,-2],[l,roof+.95,-2],[l,roof+.95,2],[l,roof,2]],'#536b89','#173450',2);
     face(panel(2,roof),'#172f4c','#172f4c',2);
@@ -570,9 +608,6 @@ function vehicle(){
   const edge='#18283f';
   const paint=[['#ff4434','#be222a','#ff8564'],['#305bfa','#213ab1','#6fbeff'],['#ffad0a','#c65809','#ffdc49'],['#ac48f1','#7125bd','#f289ff']][Math.floor((level-1)/3)%4];
   const [bright,dark,highlight]=paint;
-  if((phase==='draw'||phase==='roll'||phase==='drive'&&car.d<0)){
-    const p=P(x,y+.03);oval(...p,U*zoom*2.37,U*zoom*(.088+.29*tilt),'#09101d66')
-  }
   function wheel(u,z){
     const hub=q(u,.57,z),d=U*zoom*scale;
     function ring(r,col,stroke,w){
@@ -588,10 +623,10 @@ function vehicle(){
     }
     ring(.119,'#fdd045','#17243c',.045);
   }
-  if(tilt)for(let n of [-1.43,1.42])wheel(n,-.91);
+  for(let n of [-1.43,1.42])wheel(n,-.91);
   // Body silhouette, roof, windscreen, hood and matching far side.
   const profile=[[-2.35,.54],[-2.31,1.21],[-1.53,1.35],[-.96,1.98],[-.65,2.05],[.46,2.05],[1.28,1.4],[2.14,1.26],[2.39,.94],[2.35,.51]];
-  if(tilt){
+  {
     B(profile.map(([u,h])=>[u,h,-1]),dark,edge);
     for(let j=0;j<profile.length-1;j++){
       let p=profile[j],r=profile[j+1];
@@ -620,7 +655,7 @@ function vehicle(){
     wheel(n,1.075)
   }
   const [cx,cy]=q(0,.94,1.01);
-  g.save();g.translate(cx,cy);g.rotate(-a-tilt*.16);g.scale(U*zoom*scale*(1-.17*tilt),U*zoom*scale);
+  g.save();g.translate(cx,cy);g.rotate(-a-.19);g.scale(U*zoom*scale*.83,U*zoom*scale);
   dot(0,0,.397,'#ffffef',edge,.04);path([[-.17,-.22],[.215,-.22],[.19,-.11],[-.027,.245],[-.176,.245],[.04,-.1],[-.19,-.1]],edge);
   g.restore();
 }
@@ -674,8 +709,8 @@ function simulate(dt){
   if(phase==='draw')return;
   time+=dt;
   if(phase==='drive'){
-    const transition=reduced ? .05 : .78;
-    tilt=ease(time/transition);zoom=1+.36*tilt;
+    const transition=reduced ? .05 : .62;
+    const follow=ease(time/transition);zoom=1+.24*follow;
     let anchor=car.x, loopSpeed=1;
     car.scale=1;
     for(const loop of ramp.loops){
@@ -684,7 +719,7 @@ function simulate(dt){
       loopSpeed=min(loopSpeed,mix(1,clamp(loop.size*.285,.36,.87),near));
       car.scale=min(car.scale,mix(1,clamp(loop.size*.196,.23,.70),near));
     }
-    focus=anchor;pan=(anchor-2.8)*.56*tilt;
+    focus=mix((L+nominal)/2,anchor,follow);pan=(anchor-2.8)*.56*follow;
     if(time>transition*.83){
       const speed=mix(4,v,ease((car.d+5.4)/4.8))*loopSpeed;
       car.d=min(ramp.length,car.d+speed*dt);car.spin+=dt*speed/(.57*car.scale);
@@ -710,23 +745,26 @@ function simulate(dt){
     for(const s of stars)if(!s.got&&Math.hypot(car.x-s.x,car.y+1-s.y)<1.83){
       s.got=true;burst(s.x,s.y,9)
     }
-    if(car.y<=raise&&flight.vy-gravity*t<0&&flight.range>=levelGap-.48){
-      car.y=raise;car.x=max(land,car.x);phase='roll';time=0;
+    if(car.y<=0&&flight.vy-gravity*t<0&&flight.range>=levelGap-.48){
+      car.y=0;car.x=max(land,car.x);phase='roll';time=0;
       const earned=100+25*stars.filter(s=>s.got).length;
       score+=earned;$('points').textContent=score.toLocaleString();
       save(level+1);
-      burst(car.x,raise+.35,38);
-    }else if((car.y<raise-.08&&car.x>=land-1.4)||car.y<-2.5){
-      miss('Try a higher ramp!');car.x=min(car.x,land-1.42);
+      burst(car.x,.35,38);
+    }else if(car.y<=0&&flight.vy-gravity*t<0){
+      car.y=0;miss('Try a higher ramp!');
     }
   }else if(phase==='roll'){
     const dx=max(0,1-time/.85)*flight.vx*dt;
     car.x+=dx;car.spin+=dx/.57;
     car.a=-.1*(1-ease(time/.18));
-    car.y=raise+.26*abs(sin(time*11))*max(0,1-time/.5);
+    car.y=.26*abs(sin(time*11))*max(0,1-time/.5);
     if(time>1.04)dialog('win')
   }else if(phase==='fall'){
-    car.y-=(4+time*13)*dt;car.x-=dt*2;car.a-=dt*2.5;
+    car.y=max(0,car.y-(4+time*17)*dt);
+    car.x+=dt*max(0,2.55-time*5);
+    car.spin+=dt*max(0,4-time*8);
+    car.a=mix(car.a,0,ease(time/.4));
     if(time>.74)dialog('miss')
   }
   if(phase!=='drive'){
@@ -743,19 +781,10 @@ function render(){
   // Keep the vehicle in frame even when a steep jump rises above the usual skyline.
   g.save();
   const roofY=P(car.x,car.y+2.6)[1];
-  g.translate(0,max(0,H*.155-roofY)*tilt);
-  trees();flag();cliff(L,-1,0);cliff(land,1,raise);
-  if(phase==='draw'){
-    let a=P(L,0)[0]+.32*U,b=P(land,0)[0]-.32*U,y=base+1.67*U;
-    let r=clamp(.55*U,13,22);
-    g.font='900 '+r+'px system-ui';g.textAlign='center';g.textBaseline='middle';
-    let label=(round(levelGap*10)/10)+' m',m=(a+b)/2,pad=g.measureText(label).width*.5+.26*r;
-    for(let [x,end] of [[a,m-pad],[b,m+pad]]){
-      line([[x,y-r*.35],[x,y+r*.35]],'#fff',2);line([[x,y],[end,y]],'#fff',2);
-    }
-    g.lineWidth=.27*r;g.strokeStyle='#154661';g.strokeText(label,m,y);g.fillStyle='white';g.fillText(label,m,y)
-  }
-  track();obstacle();
+  g.translate(0,max(0,H*.155-roofY));
+  meadow();flag();
+  if(phase==='draw')distanceLabel();
+  obstacle();track();
   stars.forEach((s,i)=>{if(!s.got)star(...P(s.x,s.y+.1*sin(clock*2.75+i),0),max(9,U*.56*zoom))});
   vehicle();obstacle(true);
   for(const p of particles){
