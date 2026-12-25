@@ -86,7 +86,7 @@ p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2
 <button id="loop"><svg viewBox="0 0 32 32"><path d="M2 25H13C31 25 28 6 16 6S1 25 19 25H30" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>Loop</button>
 <button id="done" class="primary"><svg viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>Done!</button>
 </nav>
-<span id="version">v1.2.0</span>
+<span id="version">v1.3.0</span>
 <section id="overlay" hidden>
 <div id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
 <div id="stars"></div><h2 id="title"></h2><p id="detail"></p>
@@ -150,7 +150,7 @@ function launch(a){
   const start=p[0]<x-2.1?between(p,q,(x-2.1-p[0])/(q[0]-p[0])):p;
   const slope=(h-start[1])/max(.25,x-start[0]);
   const angle=atan(clamp(.76*slope+.24*h*.15,-.32,.96));
-  const speed=v*(1-.022*max(0,h-3));
+  const speed=v;
   const vx=speed*cos(angle),vy=speed*sin(angle);
   const d=vy*vy+2*gravity*h;
   const range=d<0?-1:vx*(vy+sqrt(d))/gravity;
@@ -749,7 +749,7 @@ function simulate(dt){
       car.y=0;car.x=max(land,car.x);phase='roll';time=0;
       const earned=100+25*stars.filter(s=>s.got).length;
       score+=earned;$('points').textContent=score.toLocaleString();
-      save(level+1);
+      save(level);
       burst(car.x,.35,38);
     }else if(car.y<=0&&flight.vy-gravity*t<0){
       car.y=0;miss('Try a higher ramp!');
@@ -803,6 +803,39 @@ function frame(now){
   render();
 }
 window.addEventListener('resize',()=>{resize();render()});
+
+// Sandbox editor
+const sandboxKey='sketch-to-soar.sandbox.1';
+let course={gap:9,objects:[]}, selected=-1, editing=false, drag=null;
+try{const saved=JSON.parse(localStorage.getItem(sandboxKey));if(saved&&Number.isFinite(saved.gap)&&Array.isArray(saved.objects))course=saved}catch{}
+const persist=()=>{try{localStorage.setItem(sandboxKey,JSON.stringify(course))}catch{}};
+const panel=document.createElement('div');
+panel.style.cssText='position:absolute;top:16%;right:2%;width:min(250px,36vw);background:#ffffffed;border:2px solid #122f4c;border-radius:12px;padding:8px;z-index:1;font:700 14px system-ui;display:none;max-height:65vh;overflow:auto';
+panel.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:4px">'+['hoop','wall','tunnel','platform'].map(t=>'<button data-kind="'+t+'" style="font-size:12px;padding:4px">'+t+'</button>').join('')+'</div><label>Finish distance <input id="gapEdit" type="range" min="2" max="35" step=".5" style="width:100%"></label><div id="objectEdit"><label>Size <input id="sizeEdit" type="range" min=".5" max="3" step=".1" style="width:100%"></label><label>Height <input id="heightEdit" type="range" min="0" max="12" step=".2" style="width:100%"></label><label>Rotation <input id="rotEdit" type="range" min="-180" max="180" step="5" style="width:100%"></label><button id="deleteEdit">Delete</button></div>';
+document.querySelector('main').append(panel);
+const toggle=document.createElement('button');toggle.textContent='Course';$('controls').prepend(toggle);
+function sync(){ $('gapEdit').value=course.gap;const o=course.objects[selected];$('objectEdit').hidden=!o;if(o){$('sizeEdit').value=o.size;$('heightEdit').value=o.y;$('rotEdit').value=o.rot} }
+function layout(){nominal=levelGap=course.gap;land=L+nominal;focus=(L+nominal)/2;resize();persist()}
+function setEditing(on){editing=on;panel.style.display=on?'block':'none';toggle.textContent=on?'Draw':'Course';$('prompt').hidden=on||!!ramp;sync()}
+toggle.onclick=()=>setEditing(!editing);
+panel.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{course.objects.push({kind:b.dataset.kind,x:L+course.gap/2,y:b.dataset.kind==='hoop'?3:0,size:1,rot:0});selected=course.objects.length-1;sync();persist()});
+$('gapEdit').oninput=e=>{course.gap=+e.target.value;layout()};
+for(const [id,k] of [['sizeEdit','size'],['heightEdit','y'],['rotEdit','rot']])$(id).oninput=e=>{if(course.objects[selected]){course.objects[selected][k]=+e.target.value;persist()}};
+$('deleteEdit').onclick=()=>{if(selected>=0)course.objects.splice(selected,1);selected=-1;sync();persist()};
+const oldDown=canvas.onpointerdown,oldMove=canvas.onpointermove,oldUp=canvas.onpointerup,oldCancel=canvas.onpointercancel;
+canvas.onpointerdown=e=>{if(!editing)return oldDown(e);if(paused||phase!=='draw')return;const p=[e.clientX,e.clientY];let best=Infinity;selected=-1;course.objects.forEach((o,i)=>{const d=dist(p,P(o.x,o.y+(o.kind==='wall'?1.5*o.size:0)));if(d<max(25,U*2*o.size)&&d<best){best=d;selected=i}});if(selected>=0)drag='object';else if(dist(p,P(land,0))<max(35,U*2))drag='finish';if(drag)canvas.setPointerCapture(e.pointerId);sync()};
+canvas.onpointermove=e=>{if(!editing)return oldMove(e);if(!drag)return;const [x,y]=strokePoint(e.clientX,e.clientY);if(drag==='finish'){course.gap=clamp(x-L,2,35);layout()}else if(course.objects[selected]){const o=course.objects[selected];o.x=clamp(x,L+.5,L+35);o.y=clamp(y-(o.kind==='wall'?1.5*o.size:0),0,12);persist()}sync()};
+canvas.onpointerup=e=>{if(!editing)return oldUp(e);drag=null};canvas.onpointercancel=e=>{if(!editing)return oldCancel(e);drag=null};
+function sandboxObstacle(o,i){const a=o.rot*PI/180,c=cos(a),s=sin(a),k=o.size;const Q=(x,y,z)=>P(o.x+k*(x*c-z*s),o.y+k*y,k*(x*s+z*c));const F=(p,col)=>path(p.map(q=>Q(...q)),col,'#173450',2);
+if(o.kind==='hoop'){const p=Array.from({length:65},(_,j)=>Q(0,2.3*cos(j*TAU/64),2.3*sin(j*TAU/64)));line(p,'#173450',max(3,U*k*.36));line(p,'#ff7925',max(2,U*k*.23))}
+else{const h=o.kind==='wall'?3:o.kind==='tunnel'?3.4:.35,w=o.kind==='platform'?2.5:1.7,d=o.kind==='wall'?.25:1.6,b=o.kind==='tunnel'?h-.5:0;F([[-d,b,-w],[-d,h,-w],[-d,h,w],[-d,b,w]],'#5486ad');F([[-d,h,-w],[d,h,-w],[d,h,w],[-d,h,w]],o.kind==='platform'?'#ffe15a':'#a3d9f6');F([[-d,b,w],[d,b,w],[d,h,w],[-d,h,w]],'#437b9d');if(o.kind==='tunnel')for(const z of [-w,w])line([Q(-d,0,z),Q(-d,h,z)],'#173450',max(3,U*k*.2))}
+if(editing&&i===selected)dot(...P(o.x,o.y),max(5,U*.2),'#ffdf21','#173450',2)}
+obstacle=(front=false)=>{if(!front)course.objects.forEach(sandboxObstacle)};
+const originalEdit=edit;edit=()=>{originalEdit();setEditing(false)};
+newLevel=()=>{mode='jump';guideHeight=3.5;v=13;guide=route(Array.from({length:N+1},(_,i)=>[i*L/N,guideHeight*pow(i/N,1.65)]));gate={x:Infinity,y:0,passed:false};stars=[];$('level').textContent='Sandbox';$('points').textContent=score.toLocaleString();failed=0;edit();layout()};
+const oldGo=go;go=()=>{setEditing(false);oldGo()};$('done').onclick=go;
+const oldDialog=dialog;dialog=kind=>{oldDialog(kind);if(kind==='win'||kind==='miss'){$('detail').textContent=kind==='win'?'Course cleared! Try another ramp or edit your course.':missTip;$('action').textContent='Back to course';$('action').onclick=()=>{closeDialog();const keep=ramp;edit();ramp=keep; $('prompt').hidden=!!ramp}}};
+const oldSim=simulate;simulate=dt=>{const was=phase,px=car.x,py=car.y;oldSim(dt);if(was!=='air'||phase!=='air')return;for(const o of course.objects){const a=o.rot*PI/180,k=o.size,c=abs(cos(a)),sn=abs(sin(a));const half=(o.kind==='wall'?.25:1.6)*k*c+(o.kind==='platform'?2.5:1.7)*k*sn;if(o.kind==='hoop'){if(px<o.x&&car.x>=o.x&&abs(car.y+1-o.y)>max(.1,2.3*k-.8)){miss('Missed the hoop!');return}}else if(o.kind==='platform'){const top=o.y+.35*k;if(py>=top&&car.y<=top&&abs(car.x-o.x)<=half){car.y=top;phase='roll';time=0;return}}else if(abs(car.x-o.x)<=half&&car.y+1.6>o.y+(o.kind==='tunnel'?2.9*k:0)&&car.y<o.y+(o.kind==='tunnel'?3.4:3)*k){miss('Hit an obstacle!');return}}};
 newLevel();requestAnimationFrame(frame);
 </script>
 </body>
