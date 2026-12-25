@@ -86,7 +86,7 @@ p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2
 <button id="loop"><svg viewBox="0 0 32 32"><path d="M2 25H13C31 25 28 6 16 6S1 25 19 25H30" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>Loop</button>
 <button id="done" class="primary"><svg viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>Done!</button>
 </nav>
-<span id="version">v1.3.0</span>
+<span id="version">v1.3.1</span>
 <section id="overlay" hidden>
 <div id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
 <div id="stars"></div><h2 id="title"></h2><p id="detail"></p>
@@ -828,14 +828,69 @@ canvas.onpointermove=e=>{if(!editing)return oldMove(e);if(!drag)return;const [x,
 canvas.onpointerup=e=>{if(!editing)return oldUp(e);drag=null};canvas.onpointercancel=e=>{if(!editing)return oldCancel(e);drag=null};
 function sandboxObstacle(o,i){const a=o.rot*PI/180,c=cos(a),s=sin(a),k=o.size;const Q=(x,y,z)=>P(o.x+k*(x*c-z*s),o.y+k*y,k*(x*s+z*c));const F=(p,col)=>path(p.map(q=>Q(...q)),col,'#173450',2);
 if(o.kind==='hoop'){const p=Array.from({length:65},(_,j)=>Q(0,2.3*cos(j*TAU/64),2.3*sin(j*TAU/64)));line(p,'#173450',max(3,U*k*.36));line(p,'#ff7925',max(2,U*k*.23))}
-else{const h=o.kind==='wall'?3:o.kind==='tunnel'?3.4:.35,w=o.kind==='platform'?2.5:1.7,d=o.kind==='wall'?.25:1.6,b=o.kind==='tunnel'?h-.5:0;F([[-d,b,-w],[-d,h,-w],[-d,h,w],[-d,b,w]],'#5486ad');F([[-d,h,-w],[d,h,-w],[d,h,w],[-d,h,w]],o.kind==='platform'?'#ffe15a':'#a3d9f6');F([[-d,b,w],[d,b,w],[d,h,w],[-d,h,w]],'#437b9d');if(o.kind==='tunnel')for(const z of [-w,w])line([Q(-d,0,z),Q(-d,h,z)],'#173450',max(3,U*k*.2))}
+else{const h=o.kind==='wall'?3:o.kind==='tunnel'?3.4:.35,w=o.kind==='platform'?2.5:1.7,d=o.kind==='wall'?.25:1.6,b=o.kind==='tunnel'?h-.5:0;const sides=[[[-d,b,-w],[-d,h,-w],[-d,h,w],[-d,b,w]],[[d,b,-w],[d,b,w],[d,h,w],[d,h,-w]],[[-d,b,-w],[d,b,-w],[d,h,-w],[-d,h,-w]],[[-d,b,w],[-d,h,w],[d,h,w],[d,b,w]]];const depth=p=>p.reduce((sum,q)=>sum+(q[0]*s+q[2]*c)*ca-(q[0]*c-q[2]*s)*sa,0)/p.length;sides.sort((a,b)=>depth(a)-depth(b));for(const side of sides)F(side,'#5486ad');F([[-d,h,-w],[d,h,-w],[d,h,w],[-d,h,w]],o.kind==='platform'?'#ffe15a':'#a3d9f6');if(o.kind==='tunnel')for(const z of [-w,w])line([Q(-d,0,z),Q(-d,h,z)],'#173450',max(3,U*k*.2))}
 if(editing&&i===selected)dot(...P(o.x,o.y),max(5,U*.2),'#ffdf21','#173450',2)}
 obstacle=(front=false)=>{if(!front)course.objects.forEach(sandboxObstacle)};
 const originalEdit=edit;edit=()=>{originalEdit();setEditing(false)};
 newLevel=()=>{mode='jump';guideHeight=3.5;v=13;guide=route(Array.from({length:N+1},(_,i)=>[i*L/N,guideHeight*pow(i/N,1.65)]));gate={x:Infinity,y:0,passed:false};stars=[];$('level').textContent='Sandbox';$('points').textContent=score.toLocaleString();failed=0;edit();layout()};
 const oldGo=go;go=()=>{setEditing(false);oldGo()};$('done').onclick=go;
 const oldDialog=dialog;dialog=kind=>{oldDialog(kind);if(kind==='win'||kind==='miss'){$('detail').textContent=kind==='win'?'Course cleared! Try another ramp or edit your course.':missTip;$('action').textContent='Back to course';$('action').onclick=()=>{closeDialog();const keep=ramp;edit();ramp=keep; $('prompt').hidden=!!ramp}}};
-const oldSim=simulate;simulate=dt=>{const was=phase,px=car.x,py=car.y;oldSim(dt);if(was!=='air'||phase!=='air')return;for(const o of course.objects){const a=o.rot*PI/180,k=o.size,c=abs(cos(a)),sn=abs(sin(a));const half=(o.kind==='wall'?.25:1.6)*k*c+(o.kind==='platform'?2.5:1.7)*k*sn;if(o.kind==='hoop'){if(px<o.x&&car.x>=o.x&&abs(car.y+1-o.y)>max(.1,2.3*k-.8)){miss('Missed the hoop!');return}}else if(o.kind==='platform'){const top=o.y+.35*k;if(py>=top&&car.y<=top&&abs(car.x-o.x)<=half){car.y=top;phase='roll';time=0;return}}else if(abs(car.x-o.x)<=half&&car.y+1.6>o.y+(o.kind==='tunnel'?2.9*k:0)&&car.y<o.y+(o.kind==='tunnel'?3.4:3)*k){miss('Hit an obstacle!');return}}};
+const oldSim=simulate;
+let support=null, airOrigin=null;
+function platformBounds(o){
+ const a=o.rot*PI/180,k=o.size;
+ const c=abs(cos(a)),sn=abs(sin(a));
+ const half=min(c>1e-8?1.6*k/c:Infinity,sn>1e-8?2.5*k/sn:Infinity);
+ return {left:o.x-half,right:o.x+half,top:o.y+.35*k};
+}
+function platformLanding(x0,y0,x1,y1,objects){
+ let best=null;
+ if(y1>=y0)return null;
+ for(const o of objects){
+  if(o.kind!=='platform')continue;
+  const b=platformBounds(o);
+  if(y0<b.top||y1>b.top)continue;
+  const f=(y0-b.top)/(y0-y1),x=x0+(x1-x0)*f;
+  if(x>=b.left&&x<=b.right&&(!best||f<best.f))best={o,b,x,f};
+ }
+ return best;
+}
+function sandboxCamera(dt){
+ focus=car.x;pan+=(car.x-2.8-pan)*min(1,dt*4.7);zoom+=(1.24-zoom)*dt*3;
+ for(const p of particles){p.life-=dt;p.x+=dt*p.dx;p.dy-=dt*12;p.y+=dt*p.dy}
+ particles=particles.filter(p=>p.life>0);
+}
+function finishCourse(){
+ phase='roll';time=0;score+=100;$('points').textContent=score.toLocaleString();save(level);burst(car.x,.35,38);
+}
+simulate=dt=>{
+ if(phase==='draw'||phase==='drive'){support=null;airOrigin=null;oldSim(dt);return}
+ if(phase!=='air'&&phase!=='platform'){oldSim(dt);return}
+ clock+=dt;time+=dt;
+ const px=car.x,py=car.y;
+ if(phase==='platform'){
+  const b=platformBounds(support);
+  car.x+=flight.vx*dt*.86;car.y=b.top;car.a=0;car.scale=1;
+  car.spin+=(car.x-px)/.57;
+  if(car.x>=land&&car.x<=b.right){dialog('win');score+=100;$('points').textContent=score.toLocaleString();save(level);return}
+  if(car.x>=b.right){car.x=b.right;airOrigin={x:car.x,y:car.y,vy:0};support=null;phase='air';time=0}
+ }else{
+  const t=time*.86,origin=airOrigin||{x:L,y:flight.h,vy:flight.vy};
+  car.x=origin.x+flight.vx*t;car.y=origin.y+origin.vy*t-gravity*t*t/2;
+  car.a=airOrigin?-.14*ease(t/.85):flight.angle*(1-ease(t/.72))-.14*ease(t/.85);
+  car.spin+=dt*v/.57;car.scale=1;
+  const hit=platformLanding(px,py,car.x,car.y,course.objects);
+  if(hit){car.x=hit.x;car.y=hit.b.top;car.a=0;support=hit.o;phase='platform';time=0}
+  else if(car.y<=0&&origin.vy-gravity*t<0){car.y=0;if(car.x>=land-.48){car.x=max(land,car.x);finishCourse()}else miss('Try a higher ramp!')}
+ }
+ if(phase==='air'||phase==='platform')for(const o of course.objects){
+  const a=o.rot*PI/180,k=o.size,c=abs(cos(a)),sn=abs(sin(a));
+  const half=(o.kind==='wall'?.25:1.6)*k*c+1.7*k*sn;
+  if(o.kind==='hoop'){if(px<o.x&&car.x>=o.x&&abs(car.y+1-o.y)>max(.1,2.3*k-.8)){miss('Missed the hoop!');break}}
+  else if(o.kind!=='platform'&&abs(car.x-o.x)<=half&&car.y+1.6>o.y+(o.kind==='tunnel'?2.9*k:0)&&car.y<o.y+(o.kind==='tunnel'?3.4:3)*k){miss('Hit an obstacle!');break}
+ }
+ sandboxCamera(dt);
+};
 newLevel();requestAnimationFrame(frame);
 </script>
 </body>
