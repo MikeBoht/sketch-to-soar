@@ -54,6 +54,15 @@ p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2
 @media(min-aspect-ratio:5/4){
   #prompt.hoop,#prompt.tunnel,#prompt.moving{left:34%;top:24%;font-size:min(4.2vw,5vh)}
 }
+#courseEditor{position:absolute;top: max(100px,16%);right:max(12px,env(safe-area-inset-right));width:min(340px,46vw);background:#fffffff5;border:2px solid #122f4c;border-radius:16px;padding:14px;z-index:1;font:700 17px/1.35 system-ui;display:none;max-height:calc(100% - max(100px,16%) - 100px);overflow:auto;touch-action:pan-y}
+#courseEditor .pieceGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#courseEditor button{min-height:48px;min-width:48px;font-size:16px;padding:6px;text-transform:capitalize}
+#courseEditor label{display:block;margin-top:14px}
+#courseEditor .sliderRow{display:flex;align-items:center;gap:8px}
+#courseEditor input[type=range]{flex:1;min-width:0;width:100%;height:48px;margin:0;accent-color:#2378b5;touch-action:pan-x}
+#courseEditor output{font-variant-numeric:tabular-nums}
+#deleteEdit{width:100%;margin-top:12px}
+@media(max-width:600px){#courseEditor{width:min(340px,92vw);top:24%;max-height:calc(76% - 100px)}}
 </style>
 </head>
 <body>
@@ -86,7 +95,7 @@ p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2
 <button id="loop"><svg viewBox="0 0 32 32"><path d="M2 25H13C31 25 28 6 16 6S1 25 19 25H30" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>Loop</button>
 <button id="done" class="primary"><svg viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>Done!</button>
 </nav>
-<span id="version">v1.3.1</span>
+<span id="version">v1.3.2</span>
 <section id="overlay" hidden>
 <div id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
 <div id="stars"></div><h2 id="title"></h2><p id="detail"></p>
@@ -810,11 +819,24 @@ let course={gap:9,objects:[]}, selected=-1, editing=false, drag=null;
 try{const saved=JSON.parse(localStorage.getItem(sandboxKey));if(saved&&Number.isFinite(saved.gap)&&Array.isArray(saved.objects))course=saved}catch{}
 const persist=()=>{try{localStorage.setItem(sandboxKey,JSON.stringify(course))}catch{}};
 const panel=document.createElement('div');
-panel.style.cssText='position:absolute;top:16%;right:2%;width:min(250px,36vw);background:#ffffffed;border:2px solid #122f4c;border-radius:12px;padding:8px;z-index:1;font:700 14px system-ui;display:none;max-height:65vh;overflow:auto';
-panel.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:4px">'+['hoop','wall','tunnel','platform'].map(t=>'<button data-kind="'+t+'" style="font-size:12px;padding:4px">'+t+'</button>').join('')+'</div><label>Finish distance <input id="gapEdit" type="range" min="2" max="35" step=".5" style="width:100%"></label><div id="objectEdit"><label>Size <input id="sizeEdit" type="range" min=".5" max="3" step=".1" style="width:100%"></label><label>Height <input id="heightEdit" type="range" min="0" max="12" step=".2" style="width:100%"></label><label>Rotation <input id="rotEdit" type="range" min="-180" max="180" step="5" style="width:100%"></label><button id="deleteEdit">Delete</button></div>';
+panel.id='courseEditor';
+panel.innerHTML='<div class="pieceGrid">'+['hoop','wall','tunnel','platform'].map(t=>'<button data-kind="'+t+'">'+t+'</button>').join('')+'</div><label>Finish distance <input id="gapEdit" type="range" min="2" max="35" step=".5" style="width:100%"></label><div id="objectEdit"><label>Size <input id="sizeEdit" type="range" min=".5" max="3" step=".1" style="width:100%"></label><label>Height <input id="heightEdit" type="range" min="0" max="12" step=".2" style="width:100%"></label><label>Rotation <input id="rotEdit" type="range" min="-180" max="180" step="5" style="width:100%"></label><button id="deleteEdit">Delete</button></div>';
 document.querySelector('main').append(panel);
+for(const input of panel.querySelectorAll('input[type=range]')){
+ const label=input.parentElement, output=document.createElement('output');
+ output.style.float='right';label.insertBefore(output,input);
+ const row=document.createElement('div');row.className='sliderRow';label.append(row);
+ for(const direction of [-1,1]){
+  const b=document.createElement('button');b.textContent=direction<0?'−':'+';
+  b.setAttribute('aria-label',(direction<0?'Decrease ':'Increase ')+label.firstChild.textContent.trim());
+  b.onclick=()=>{if(direction<0)input.stepDown();else input.stepUp();input.dispatchEvent(new Event('input',{bubbles:true}))};
+  if(direction<0)row.append(b,input);else row.append(b);
+ }
+ input.addEventListener('input',()=>output.value=input.value);
+}
+
 const toggle=document.createElement('button');toggle.textContent='Course';$('controls').prepend(toggle);
-function sync(){ $('gapEdit').value=course.gap;const o=course.objects[selected];$('objectEdit').hidden=!o;if(o){$('sizeEdit').value=o.size;$('heightEdit').value=o.y;$('rotEdit').value=o.rot} }
+function sync(){ $('gapEdit').value=course.gap;const o=course.objects[selected];$('objectEdit').hidden=!o;if(o){$('sizeEdit').value=o.size;$('heightEdit').value=o.y;$('rotEdit').value=o.rot} for(const input of panel.querySelectorAll('input'))input.closest('label').querySelector('output').value=input.value; }
 function layout(){nominal=levelGap=course.gap;land=L+nominal;focus=(L+nominal)/2;resize();persist()}
 function setEditing(on){editing=on;panel.style.display=on?'block':'none';toggle.textContent=on?'Draw':'Course';$('prompt').hidden=on||!!ramp;sync()}
 toggle.onclick=()=>setEditing(!editing);
@@ -836,7 +858,7 @@ newLevel=()=>{mode='jump';guideHeight=3.5;v=13;guide=route(Array.from({length:N+
 const oldGo=go;go=()=>{setEditing(false);oldGo()};$('done').onclick=go;
 const oldDialog=dialog;dialog=kind=>{oldDialog(kind);if(kind==='win'||kind==='miss'){$('detail').textContent=kind==='win'?'Course cleared! Try another ramp or edit your course.':missTip;$('action').textContent='Back to course';$('action').onclick=()=>{closeDialog();const keep=ramp;edit();ramp=keep; $('prompt').hidden=!!ramp}}};
 const oldSim=simulate;
-let support=null, airOrigin=null;
+let support=null, airOrigin=null, departed=null;
 function platformBounds(o){
  const a=o.rot*PI/180,k=o.size;
  const c=abs(cos(a)),sn=abs(sin(a));
@@ -864,7 +886,7 @@ function finishCourse(){
  phase='roll';time=0;score+=100;$('points').textContent=score.toLocaleString();save(level);burst(car.x,.35,38);
 }
 simulate=dt=>{
- if(phase==='draw'||phase==='drive'){support=null;airOrigin=null;oldSim(dt);return}
+ if(phase==='draw'||phase==='drive'){support=null;airOrigin=null;departed=null;oldSim(dt);return}
  if(phase!=='air'&&phase!=='platform'){oldSim(dt);return}
  clock+=dt;time+=dt;
  const px=car.x,py=car.y;
@@ -873,14 +895,14 @@ simulate=dt=>{
   car.x+=flight.vx*dt*.86;car.y=b.top;car.a=0;car.scale=1;
   car.spin+=(car.x-px)/.57;
   if(car.x>=land&&car.x<=b.right){dialog('win');score+=100;$('points').textContent=score.toLocaleString();save(level);return}
-  if(car.x>=b.right){car.x=b.right;airOrigin={x:car.x,y:car.y,vy:0};support=null;phase='air';time=0}
+  if(car.x>=b.right){car.x=b.right;airOrigin={x:car.x,y:car.y,vy:0};departed=support;support=null;phase='air';time=0}
  }else{
   const t=time*.86,origin=airOrigin||{x:L,y:flight.h,vy:flight.vy};
   car.x=origin.x+flight.vx*t;car.y=origin.y+origin.vy*t-gravity*t*t/2;
   car.a=airOrigin?-.14*ease(t/.85):flight.angle*(1-ease(t/.72))-.14*ease(t/.85);
   car.spin+=dt*v/.57;car.scale=1;
-  const hit=platformLanding(px,py,car.x,car.y,course.objects);
-  if(hit){car.x=hit.x;car.y=hit.b.top;car.a=0;support=hit.o;phase='platform';time=0}
+  const hit=platformLanding(px,py,car.x,car.y,course.objects.filter(o=>o!==departed));
+  if(hit){car.x=hit.x;car.y=hit.b.top;car.a=0;support=hit.o;departed=null;phase='platform';time=0}
   else if(car.y<=0&&origin.vy-gravity*t<0){car.y=0;if(car.x>=land-.48){car.x=max(land,car.x);finishCourse()}else miss('Try a higher ramp!')}
  }
  if(phase==='air'||phase==='platform')for(const o of course.objects){
