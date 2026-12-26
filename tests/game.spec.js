@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const platform = (x, y = 0, size = 1, rot = 0) => ({ kind: 'platform', x, y, size, rot });
+const platform = (x, y = 0, size = 1, rot = 0) => ({ kind: 'platform', x, y, size, rot, tilt: 0 });
 
 async function openCourse(page, gap, objects) {
   await page.addInitScript(course => {
@@ -334,7 +334,7 @@ test('legacy hoops start upright and save tilt independently of rotation', async
   await expect(tilt).toHaveValue('85');
   await expect(rotation).toHaveValue('-15');
   await button(page, 'Platform').click();
-  await expect(tilt).toBeHidden();
+  await expect(tilt).toHaveValue('0');
   await expect(rotation).toHaveValue('0');
   await button(page, 'Hoop').click();
   await expect(tilt).toHaveValue('0');
@@ -548,3 +548,191 @@ for (const [name, piece] of [['a sideways', tunnel(14.5, 0, 1, 90)], ['an unders
     await expect(page.locator('#points')).toHaveText('0');
   });
 }
+
+test('four separate strokes give the car four takeoffs on the approach and in the gap', async ({ page }) => {
+  await openCourse(page, 25, []);
+  const strokes = [
+    [[0, 0], [3, 0.15]], [[6, 0], [9, 0.45]],
+    [[14, 0], [18, 1]], [[24, 0], [31, 1.3]],
+  ];
+  for (const points of strokes) await draw(page, points);
+  const run = await drive(page);
+  expect(run.map(s => s.phase)).toEqual([
+    'drive', 'air', 'platform', 'air', 'platform', 'air', 'platform', 'air', 'roll',
+  ]);
+  const jumps = run.filter(s => s.phase === 'air');
+  for (const [i, jump] of jumps.entries()) {
+    expect(jump.start).toBeCloseTo(strokes[i][1][0], 2);
+    expect(jump.high).toBeGreaterThan(strokes[i][1][1]);
+  }
+  await button(page, 'Back to course').click();
+  expect((await drive(page)).filter(s => s.phase === 'air')).toHaveLength(4);
+  await expect(page.locator('#points')).toHaveText('200');
+});
+
+test('redrawing, undo and clear keep separate ramps independent of course pieces', async ({ page }) => {
+  await openCourse(page, 25, [platform(33)]);
+  await drawRamp(page, 1);
+  await draw(page, [[24, 0], [30, 1.6]]);
+  await draw(page, [[13, 0], [18, 1.1]]);
+  const sketch = () => page.evaluate(() => [ramp, ...extraRamps].map(r => r?.nodes.at(-1) ?? null));
+  const before = await sketch();
+  expect(before).toHaveLength(3);
+  await page.mouse.click(...await page.evaluate(() => P(13, 0)));
+  expect(await sketch()).toEqual(before);
+  await draw(page, [[13, 0], [19, 2]]);
+  const revised = await sketch();
+  expect(revised[0]).toEqual(before[0]);
+  expect(revised[1][1]).toBeCloseTo(2);
+  expect(revised[2]).toEqual(before[2]);
+  await button(page, 'Undo').click();
+  expect(await sketch()).toEqual(before);
+  await button(page, 'Clear').click();
+  expect(await sketch()).toEqual([null]);
+  await button(page, 'Undo').click();
+  expect(await sketch()).toEqual(before);
+  await button(page, 'Course').click();
+  await button(page, 'Clear All').click();
+  expect(await page.evaluate(() => course.objects)).toHaveLength(0);
+  expect(await sketch()).toEqual(before);
+});
+
+test('a ramp in the gap works on its own with a flat run-up', async ({ page }) => {
+  await page.goto(game);
+  await draw(page, [[12, 0], [16, 1]]);
+  const run = await drive(page);
+  expect(run.filter(s => s.phase === 'air').at(-1).start).toBeCloseTo(16);
+  await expect(page.locator('#points')).toHaveText('100');
+});
+
+test.describe('multiple ramps on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 568 } });
+  test('draw on the grass between the cones and flag with touch', async ({ page }) => {
+    await page.goto(game);
+    await swipe(page, [0, 0], [10, 0.4]);
+    await swipe(page, [13, 0], [17, 1.3]);
+    for (const name of ['Course', 'Undo', 'Clear', 'Loop', 'Done!']) {
+      await expect(button(page, name)).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => extraRamps.length)).toBe(1);
+    const run = await drive(page);
+    expect(run.map(s => s.phase)).toEqual(['drive', 'air', 'platform', 'air', 'roll']);
+    expect(run[3].start).toBeCloseTo(17, 1);
+  });
+});
+
+test('every piece can be tilted and turned independently, including older saved courses', async ({ page }) => {
+  await page.goto(game);
+  await button(page, 'Course').click();
+  for (const name of ['Platform', 'Wall', 'Tunnel', 'Hoop']) {
+    await button(page, name).click();
+    const tilt = page.getByRole('slider', { name: 'Tilt' });
+    await expect(tilt).toHaveValue('0');
+    await tilt.press('Home');
+    await expect(tilt).toHaveValue('-90');
+    await tilt.press('End');
+    await expect(tilt).toHaveValue('90');
+    await tilt.fill('15');
+    await button(page, 'Decrease Rotation').click();
+    await expect(tilt).toHaveValue('15');
+  }
+  await page.reload();
+  expect(await page.evaluate(() => course.objects.map(o => [o.rot, o.tilt]))).toEqual(
+    Array(4).fill([-5, 15])
+  );
+  await page.evaluate(() => {
+    localStorage.setItem(sandboxKey, JSON.stringify({gap: 9, objects: [
+      {kind: 'platform', x: 14.5, y: 0, size: 1, rot: 5},
+    ]}));
+  });
+  await page.reload();
+  await button(page, 'Course').click();
+  await page.mouse.click(...await page.evaluate(() => P(14.5, 0.35)));
+  await expect(page.getByRole('slider', { name: 'Tilt' })).toHaveValue('0');
+  await expect(page.getByRole('slider', { name: 'Rotation' })).toHaveValue('5');
+});
+
+test('a tilted platform lifts the car and launches it uphill', async ({ page }) => {
+  await openCourse(page, 14, [{ ...platform(16), tilt: 20 }]);
+  await drawRamp(page, 0.8);
+  const run = await drive(page);
+  expect(run.map(s => s.phase)).toEqual(['drive', 'air', 'platform', 'air', 'roll']);
+  expect(run[2].high - run[2].low).toBeGreaterThan(0.6);
+  expect(run[3].high).toBeGreaterThan(run[2].high + 0.5);
+});
+
+test('a tilted tunnel catches a roof hit and follows the uphill road to the exit', async ({ page }) => {
+  await openCourse(page, 16, [{ ...tunnel(18), tilt: 15 }]);
+  await drawRamp(page, 2.25);
+  const run = await drive(page);
+  expect(run.map(s => s.phase)).toEqual(['drive', 'air', 'platform', 'air', 'roll']);
+  expect(run[2].high - run[2].low).toBeGreaterThan(1.3);
+  expect(run[3].high).toBeGreaterThan(run[2].high + 0.25);
+});
+
+test('a wall tipped flat lets the same jump pass above it', async ({ page }) => {
+  await page.goto(game);
+  await button(page, 'Course').click();
+  await button(page, 'Wall').click();
+  await button(page, 'Draw').click();
+  await drawRamp(page, 1.6);
+  expect((await drive(page)).at(-1).phase).toBe('fall');
+  await button(page, 'Back to course').click();
+  await button(page, 'Course').click();
+  await page.getByRole('slider', { name: 'Tilt' }).press('End');
+  await button(page, 'Draw').click();
+  expect((await drive(page)).at(-1).phase).toBe('roll');
+});
+
+test('the engine produces audio during a run and the sound control mutes and remembers it', async ({ page }) => {
+  // Tap the real output so this also catches a disconnected or silent engine.
+  await page.addInitScript(() => {
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (target, ...rest) {
+      if (target === this.context.destination) {
+        window.meter = this.context.createAnalyser();
+        connect.call(this, window.meter);
+      }
+      return connect.call(this, target, ...rest);
+    };
+  });
+  const peak = () => page.evaluate(() => {
+    if (!window.meter) return 0;
+    const wave = new Float32Array(window.meter.fftSize);
+    window.meter.getFloatTimeDomainData(wave);
+    return Math.max(...wave);
+  });
+  await page.goto(game);
+  await button(page, 'Loop').click();
+  expect(await peak()).toBe(0);
+  await button(page, 'Done!').click();
+  await expect.poll(peak).toBeGreaterThan(0.005);
+  await button(page, 'Sound').click();
+  await expect.poll(peak).toBeLessThan(0.0001);
+  await page.reload();
+  await expect(button(page, 'Sound')).toHaveAttribute('aria-pressed', 'false');
+  await button(page, 'Sound').click();
+  await expect(button(page, 'Sound')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a high jump makes a harder landing and celebrates only once', async ({ page }) => {
+  await page.goto(game);
+  await page.evaluate(() => {
+    window.landings = [];
+    window.finishes = 0;
+    const { land, finish } = sound;
+    sound.land = speed => { window.landings.push(speed); land(speed); };
+    sound.finish = () => { window.finishes++; finish(); };
+  });
+  await drawRamp(page, 1.6);
+  await drive(page);
+  await button(page, 'Back to course').click();
+  await drawRamp(page, 4);
+  await drive(page);
+  const { landings, finishes } = await page.evaluate(() => ({
+    landings: window.landings, finishes: window.finishes,
+  }));
+  expect(landings).toHaveLength(2);
+  expect(landings[1]).toBeGreaterThan(landings[0]);
+  expect(finishes).toBe(2);
+});

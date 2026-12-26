@@ -21,7 +21,7 @@ button{pointer-events:auto;cursor:pointer;color:inherit;border-radius:.73em;min-
 button:focus-visible{outline:4px solid #ffbd13;outline-offset:4px}
 @media(hover:hover){button:hover{filter:brightness(1.05);transform:translateY(-2px)}}
 button:active{transform:translateY(3px)}
-#menu{border-radius:50%;background:#fff;padding:.28em .38em .39em;min-height:max(42px,2.26em);min-width:max(42px,2.26em)}
+#menu,#sound{border-radius:50%;background:#fff;padding:.28em .38em .39em;min-height:max(42px,2.26em);min-width:max(42px,2.26em)}
 nav{position:absolute;bottom:max(4.2vh,calc(env(safe-area-inset-bottom) + 13px));width:100%;gap:.75em;pointer-events:none}
 nav button{font-size:1.1em;padding-inline:1.16em;min-height:max(47px,2.65em)}
 .primary{background:linear-gradient(#ceff55,#8ae32a);box-shadow:0 .16em var(--shadow),inset 0 -.22em #52b92b,inset 0 .12em #eaff9d;color:#133f32}
@@ -54,7 +54,7 @@ p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2
 main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-top) + 65px))}
 #courseEditor{position:absolute;top:var(--panelTop);right:max(12px,env(safe-area-inset-right));width:var(--sidebar);max-height:calc(100% - var(--panelTop) - 16px);overflow:auto;touch-action:pan-y;background:#fffffffa;border:3px solid var(--ink);border-radius:20px;padding:14px;box-shadow:0 5px var(--shadow),inset 0 -5px #daf3ff;font:700 16px/1.3 system-ui}
 .editing nav{width:calc(100% - var(--sidebar) - 20px)}
-.editing #clear,.editing #loop,main:not(.editing) #clearAll{display:none}
+.editing #clear,.editing #undoDraw,.editing #loop,main:not(.editing) #clearAll{display:none}
 #clearAll:disabled{opacity:.65;cursor:default}
 #clearAll.undo{color:#17548a;background:#e5f5ff;box-shadow:0 .16em var(--shadow),inset 0 -.22em #acd5f1}
 @media(orientation:landscape) and (max-width:730px){
@@ -122,11 +122,22 @@ main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-
 @media(max-width:360px){
   .editing #logo{width:27vw}
 }
+@media(max-width:840px){
+  nav:has(#undoDraw:not([hidden])){gap:5px}
+  nav:has(#undoDraw:not([hidden])) button{padding-inline:.55em;min-width:0;font-size:clamp(13px,4vw,18px)}
+  nav:has(#undoDraw:not([hidden])) svg{display:none}
+}
+#sound[aria-pressed=true] .muted,#sound[aria-pressed=false] .waves{display:none}
+@media(max-width:520px){
+  .editing #hud .stat:first-child{display:none}
+  #hud{gap:.4em}
+  #hud .stat{padding-inline:.5em}
+}
 </style>
 </head>
 <body>
 <main>
-<canvas id="world" aria-label="Sketch a ramp from the yellow dot along the dotted line. Draw a circle for a loop. You can also use the up and down keys to shape your ramp and Enter to drive."></canvas>
+<canvas id="world" aria-label="Sketch from the yellow dot. Drag on the grass between the lines to add separate ramps. Draw a circle for a loop. You can also use the up and down keys to shape your ramp and Enter to drive."></canvas>
 <svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
 <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff581"/><stop offset=".52" stop-color="#ffdf2d"/><stop offset="1" stop-color="#ff9d04"/></linearGradient>
 <symbol id="star" viewBox="0 0 40 40"><path d="M20 2 26 13 38 15 29 24 31 37 20 31 9 37 11 24 2 15 14 13Z" fill="url(#gold)" stroke="#7f4509" stroke-width="3" stroke-linejoin="round"/><path d="M20 8 17 17 9 17 16 20Z" fill="#fff"/></symbol>
@@ -145,18 +156,23 @@ main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-
 <div id="hud">
 <div class="stat"><svg><use href="#flag"/></svg><span id="level">Level 1</span></div>
 <div class="stat"><svg><use href="#star"/></svg><span id="points">0</span></div>
+<button id="sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+<path d="M2 8h4l6-5v18l-6-5H2Z"/><g fill="none" stroke-width="2.2" stroke-linecap="round">
+<path class="waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" stroke="currentColor"/>
+<path class="muted" d="m16 9 6 6m0-6-6 6" stroke="#bd263d"/></g></svg></button>
 <button id="menu" aria-label="Pause and help"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg></button>
 </div>
 </header>
 <div id="prompt" aria-live="polite"><svg viewBox="0 0 48 48" stroke="#122f4c" stroke-width="3" stroke-linejoin="round"><path fill="#ffca17" d="m4 44 4-15L33 4q3-3 6 0l5 5q3 3 0 6L19 40Z"/><path fill="#ff7f7c" d="m29 8 4-4q3-3 6 0l5 5q3 3 0 6l-4 4Z"/><path d="M8 29 19 40 4 44Z" fill="#ffefcb"/><path d="m6 38 4 4-6 2Z"/><path d="M15 27 28 14" stroke="#fff386"/><path d="m25 12 11 11 4-4L29 8Z" fill="#bce5ff"/></svg><span>Draw your ramp!</span></div>
 <nav id="controls">
 <button id="course" aria-controls="courseEditor">Course</button>
+<button id="undoDraw" hidden>Undo</button>
 <button id="clearAll">Clear All</button>
 <button id="clear"><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M9 28 3 22Q1 20 3 18L18 3Q20 1 22 3L29 10Q31 12 29 14L15 28Z" fill="#ff91a0"/><path d="m10 11 12 12 7-9q2-2 0-4l-7-7q-2-2-4 0Z" fill="#9fe5fc"/><path d="M11 28H31"/></svg>Clear</button>
 <button id="loop"><svg viewBox="0 0 32 32"><path d="M2 25H13C31 25 28 6 16 6S1 25 19 25H30" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>Loop</button>
 <button id="done" class="primary"><svg viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>Done!</button>
 </nav>
-<span id="version">v1.3.6</span>
+<span id="version">v1.4.0</span>
 <section id="courseEditor" aria-label="Course editor" hidden>
   <div class="pieceGrid">
     <button data-kind="hoop">Hoop</button><button data-kind="wall">Wall</button>
@@ -185,9 +201,121 @@ try{
   const s=JSON.parse(localStorage.getItem(key));
   if(s&&Number.isSafeInteger(s.level)&&s.level>0&&Number.isSafeInteger(s.score)&&s.score>=0){level=s.level;score=s.score}
 }catch{}
+// Original Web Audio effects. Build the buffers only after a user gesture.
+const sound=(()=>{
+  const key='sketch-to-soar.sound';
+  let enabled=true,audio,bus,motor,engineBuffer,noise;
+  try{enabled=localStorage.getItem(key)!=='off'}catch{}
+  const button=$('sound');
+  function label(){
+    button.setAttribute('aria-pressed',String(enabled));
+    button.title=enabled?'Mute sound':'Enable sound';
+  }
+  label();
+  function buffer(sample){
+    const data=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);
+    const channel=data.getChannelData(0);
+    for(let i=0;i<channel.length;i++)channel[i]=sample(i/channel.length);
+    return data;
+  }
+  function unlock(){
+    if(!enabled)return;
+    try{
+      if(!audio){
+        audio=new (window.AudioContext||window.webkitAudioContext)();
+        bus=audio.createGain();
+        bus.gain.value=.55;
+        bus.connect(audio.destination);
+        noise=buffer(()=>Math.random()*2-1);
+        // A repeating four-cylinder exhaust pulse with a little air noise.
+        engineBuffer=buffer(t=>{
+          const beat=32*t,p=beat%1,w=TAU*(3.7-p)*p;
+          const power=[1,.68,.87,.63][Math.floor(beat)%4];
+          return power*Math.exp(-4*p)*(.8*sin(w)+.22*sin(2*w)+.12*(Math.random()-.5));
+        });
+      }
+      if(audio.state==='suspended')audio.resume().catch(()=>{});
+    }catch{enabled=false;label()}
+  }
+  function ready(){return enabled&&bus&&!document.hidden}
+  function stop(){
+    if(!motor)return;
+    const now=audio.currentTime;
+    motor.volume.gain.setTargetAtTime(0,now,.025);
+    motor.source.stop(now+.15);
+    motor=null;
+  }
+  function engine(){
+    if(!ready()||paused||phase==='draw'||phase==='fall'||phase==='roll')return stop();
+    const now=audio.currentTime;
+    if(!motor){
+      const source=audio.createBufferSource(),volume=audio.createGain();
+      source.buffer=engineBuffer;source.loop=true;
+      volume.gain.value=0;
+      source.connect(volume).connect(bus);
+      source.start();
+      motor={source,volume};
+    }
+    const air=phase==='air';
+    const speed=phase==='drive'?ease((car.d+5.4)/5):flight.vx/v;
+    const rev=.73+speed*1.4+.23*sin(car.a)+.032*sin(clock*25);
+    motor.source.playbackRate.setTargetAtTime(air?1.5:rev,now,.09);
+    motor.volume.gain.setTargetAtTime(air ? .085 : .23,now,.06);
+  }
+  // Short, self-terminating pitch sweeps and filtered noise bursts.
+  function effect(from,to,duration,volume,delay=0){
+    if(!ready())return;
+    const t=audio.currentTime+delay,env=audio.createGain();
+    let source;
+    if(from===0){
+      source=audio.createBufferSource();
+      source.buffer=noise;
+      const filter=audio.createBiquadFilter();
+      filter.type='lowpass';filter.frequency.value=to;
+      source.connect(filter).connect(env);
+    }else{
+      source=audio.createOscillator();
+      source.frequency.setValueAtTime(from,t);
+      source.frequency.exponentialRampToValueAtTime(to,t+duration);
+      source.connect(env);
+    }
+    env.connect(bus);
+    env.gain.setValueAtTime(0,t);
+    env.gain.linearRampToValueAtTime(volume,t+.006);
+    env.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    source.start(t);source.stop(t+duration);
+  }
+  function land(speed){
+    const force=clamp(speed/12,0,1);
+    effect(145,46,.16+.22*force,.15+.46*force);
+    effect(0,1500+1900*force,.1+.22*force,.15+.45*force);
+    if(force>.45)effect(100,35,.23,.3*force,.07);
+  }
+  function finish(){
+    stop();
+    effect(0,6800,.5,.24,.05);
+    effect(490,1650,.24,.25,.06);
+    effect(1480,1540,.63,.19,.2);
+    effect(2960,3080,.38,.06,.2);
+  }
+  button.onclick=()=>{
+    enabled=!enabled;
+    if(enabled)unlock();else stop();
+    if(bus)bus.gain.setTargetAtTime(enabled ? .55 : 0,audio.currentTime,.008);
+    try{localStorage.setItem(key,enabled?'on':'off')}catch{}
+    label();
+  };
+  return {unlock,engine,stop,land,finish,
+    jump:()=>effect(0,3300,.36,.14),
+    hoop:()=>effect(620,1380,.24,.18),
+    miss:()=>{stop();effect(235,55,.4,.2)}
+  };
+})();
 function save(next){try{localStorage.setItem(key,JSON.stringify({level:next,score}))}catch{}}
 let W,H,D,U,base,origin,phase='draw',paused=false,clock=0,time=0,zoom=1,pan=0,focus=0;
 let ramp=null,guide,stroke=null,stars=[],particles=[],car,flight,levelGap,land,v,failed=0;
+let extraRamps=[];
+const drawings=[];
 const L=10, N=80, gravity=13;
 // A stroke is a list of points in drawing order. Distance along the line
 // controls the car, so it can visit the same x coordinate many times.
@@ -336,22 +464,25 @@ function addLoop(points,loops,shape){
   }
   loops.push({start,end,size:min(rx,ry),center:cx});
 }
-function takeoff(points){
+function takeoff(points,limit=L){
   const [x,y]=points.at(-1);
   // Leave a short, smooth run-out when the finger lifts at the end of a circle.
-  const h=guideHeight, width=L-x;
+  const h=guideHeight, width=limit-x;
   const dy=clamp(1.5*h/L*width,0,2.6*max(0,h-y));
   for(let i=1;i<=40;i++){
     const t=i/40;
-    points.push([mix(x,L,t),mix(y,h,ease(t))+dy*t*t*(t-1)]);
+    points.push([mix(x,limit,t),mix(y,h,ease(t))+dy*t*t*(t-1)]);
   }
 }
 function loopGuide(){
   const pts=[[0,0]],loops=[];
   addLoop(pts,loops,{rx:2.5,ry:2.65,cx:4.35,low:.08});takeoff(pts);
-  return route(pts,loops);
+  const scale=startLength()/L;
+  if(scale===1)return route(pts,loops);
+  for(const loop of loops)for(const field of ['start','end','size','center'])loop[field]*=scale;
+  return route(pts.map(([x,y])=>[x*scale,y*scale]),loops);
 }
-function finishRamp(raw){
+function finishRamp(raw,limit){
   const points=smooth(resample(raw,.18),1),shapes=findLoops(points);
   const pts=[[0,0]],loops=[];
   let offset=0;
@@ -362,26 +493,25 @@ function finishRamp(raw){
   }
   const tail=points.slice(offset);
   if(loops.length&&(!tail.length||tail.length<7||tail.at(-1)[0]<pts.at(-1)[0]+1.15)){
-    takeoff(pts);
+    takeoff(pts,limit);
   }else{
     pts.push(...tail);
     const [x,y]=pts.at(-1);
-    if(x<L){
+    if(x<limit&&limit-x<.25){
       let prev=[0,0];
       for(let i=pts.length-2;i>=0;i--)if(pts[i][0]<x-.75){prev=pts[i];break}
       const slope=.55*y/max(.5,x)+.45*(y-prev[1])/max(.5,x-prev[0]);
-      pts.push([L,clamp(y+(L-x)*clamp(slope,-.25,.85),0,7.8)]);
+      pts.push([limit,clamp(y+(limit-x)*clamp(slope,-.25,.85),0,7.8)]);
     }
   }
   return route(pts,loops);
 }
 // Test across the projected width of each road sample, including loops.
 // Only the press is constrained. The rest of the gesture is free to go anywhere.
-function onRamp(e){
-  const p=[e.clientX,e.clientY], path=ramp||guide;
+function onRamp(e,path){
+  const p=[e.clientX,e.clientY];
   const width=path.loops.length?1.05:1.43;
   const margin=max(e.pointerType==='touch'?12:6,U*.1);
-  if(dist(p,P(0,0))<=clamp(.41*U,9,21)+margin)return true;
   return path.nodes.some(([x,y])=>{
     const a=P(x,y,-width),b=P(x,y,width);
     const dx=b[0]-a[0],dy=b[1]-a[1];
@@ -389,10 +519,49 @@ function onRamp(e){
     return dist(p,between(a,b,clamp(t,0,1)))<=margin;
   });
 }
+// Keep sketches separate from saved course pieces. Each stroke can be undone
+// or redrawn without losing any of the other launch points.
+function rememberDrawing(){
+  drawings.push({ramp,extraRamps});
+  if(drawings.length>40)drawings.shift();
+  $('undoDraw').hidden=false;
+}
+function syncDrawing(){
+  $('prompt').hidden=editing||!!ramp||extraRamps.length>0;
+  $('undoDraw').hidden=editing||!drawings.length;
+}
+$('undoDraw').onclick=()=>{
+  if(paused||editing||stroke||!drawings.length)return;
+  ({ramp,extraRamps}=drawings.pop());
+  syncDrawing();
+};
+function drawingTarget(e){
+  const p=[e.clientX,e.clientY], [x,y]=strokePoint(...p);
+  const margin=e.pointerType==='touch'?10:5;
+  const dot=dist(p,P(0,0))<=clamp(.41*U,9,21)+margin;
+  const grass=x>.6&&x<land&&abs(y)<=1.25+margin/U;
+  const existing=!dot&&extraRamps.find(r=>onRamp(e,r)&&(!grass||x<=r.nodes.at(-1)[0]+.1));
+  let from=0;
+  if(existing)from=existing.nodes[0][0];
+  else if(!dot){
+    // A press on bare ground past a ramp always starts another stroke,
+    // even where a finger's hit area overlaps the preceding ramp.
+    if(grass&&(!ramp||x>=ramp.nodes.at(-1)[0]-.01)){
+      if(extraRamps.some(r=>x>r.nodes[0][0]&&x<r.nodes.at(-1)[0]))return null;
+      from=abs(x-L)<.15?L:x;
+    }else if((!ramp&&extraRamps.length)||!onRamp(e,ramp||guide))return null;
+  }
+  const next=extraRamps.find(r=>r.nodes[0][0]>from);
+  const limit=min(from<L?L:land,next?.nodes[0][0]??Infinity);
+  if(limit-from<.35)return null;
+  return {from,limit,existing};
+}
 function addSample(px,py){
   const [u,h]=strokePoint(px,py);
-  const point=[clamp(u,0,L),clamp(h,0,8.4)];
-  const nodes=stroke.nodes;
+  const {nodes,from,limit}=stroke;
+  const point=from&&!nodes.length?[from,0]:[clamp(u,from,limit),clamp(h,0,8.4)];
+  // A second ramp is a ground profile, with one height per position.
+  if(from&&nodes.length&&point[0]<=nodes.at(-1)[0]+.01)return;
   const step=nodes.length?dist(nodes.at(-1),point):0;
   if(nodes.length&&step<.047)return;
   stroke.length+=step;
@@ -409,14 +578,23 @@ function sample(e){
 }
 function release(cancel=false){
   if(!stroke)return;
-  if(!cancel&&stroke.nodes.length>1)ramp=finishRamp(stroke.nodes);
+  const {from,limit,nodes,existing}=stroke;
+  if(!cancel&&nodes.length>1&&(!from||nodes.at(-1)[0]-from>=.35)){
+    rememberDrawing();
+    if(from){
+      const road=route(nodes);
+      extraRamps=[...extraRamps.filter(r=>r!==existing),road].sort((a,b)=>a.nodes[0][0]-b.nodes[0][0]);
+    }else ramp=finishRamp(nodes,limit);
+  }
   stroke=null;
-  $('prompt').hidden=!!ramp;
+  syncDrawing();
 }
 canvas.onpointerdown=e=>{
-  if(paused||phase!=='draw'||stroke||e.button!==0||!onRamp(e))return;
+  if(paused||phase!=='draw'||stroke||e.button!==0)return;
+  const target=drawingTarget(e);
+  if(!target)return;
   canvas.setPointerCapture(e.pointerId);
-  stroke={id:e.pointerId,start:[e.clientX,e.clientY],threshold:e.pointerType==='touch'?5:3,nodes:[],length:0};
+  stroke={...target,id:e.pointerId,start:[e.clientX,e.clientY],threshold:e.pointerType==='touch'?5:3,nodes:[],length:0};
 };
 canvas.onpointermove=e=>{
   if(stroke?.id!==e.pointerId)return;
@@ -425,22 +603,41 @@ canvas.onpointermove=e=>{
 };
 canvas.onpointerup=e=>{if(stroke?.id===e.pointerId){sample(e);release()}};
 canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(stroke?.id===e.pointerId)release(true)};
-function useGuide(){ramp=guide;$('prompt').hidden=true}
+function startLength(){
+  return min(L,extraRamps[0]?.nodes[0][0]??L);
+}
+function guideAt(h){
+  const scale=startLength()/L;
+  return route(guide.nodes.map(([x,y])=>[x*scale,y*h/guideHeight]));
+}
+function useGuide(){ramp=guideAt(guideHeight);syncDrawing()}
 function go(){
   if(phase!=='draw'||paused)return;
   if(editing)setEditing(false);
   release();
-  if(!ramp){$('prompt').lastElementChild.textContent='Drag from the dot!';return}
-  flight=launch(ramp);
+  if(!ramp&&!extraRamps.length){$('prompt').lastElementChild.textContent='Drag from the dot!';return}
+  sound.unlock();
+  const track=ramp||flatStart();
+  flight=launch(track);
+  flight.track=track;
+  flight.x=track.nodes.at(-1)[0];
   flight.surfaces=platformSurfaces(course.objects);
+  addDrawnRoads();
   flight.hoops=course.objects.filter(o=>o.kind==='hoop').map(hoopGeometry);
   support=airOrigin=null;
   phase='drive';time=0;stroke=null;
   $('controls').hidden=$('prompt').hidden=true;
 }
 $('done').onclick=go;
-$('loop').onclick=()=>{if(phase==='draw'&&!paused){stroke=null;ramp=loopGuide();$('prompt').hidden=true}};
-$('clear').onclick=()=>{if(phase==='draw'&&!paused)edit()};
+$('loop').onclick=()=>{if(phase==='draw'&&!paused){stroke=null;rememberDrawing();ramp=loopGuide();syncDrawing()}};
+$('clear').onclick=()=>{
+  if(phase!=='draw'||paused)return;
+  if(ramp||extraRamps.length)rememberDrawing();
+  extraRamps=[];edit();syncDrawing();
+};
+function flatStart(){
+  return route([[0,0],[startLength(),0]]);
+}
 
 // The backdrop is cached. Only the course, car and a few drifting details move each frame.
 let g=ctx;
@@ -610,8 +807,13 @@ function meadow(){
     for(const side of [-1,1])marker(land,side*2.7);
   }
   // The shadow under a drawn track makes steep ramps easier to judge.
-  if(ramp||stroke?.nodes.length>1){
-    const nodes=stroke?.nodes.length>1?stroke.nodes:ramp.nodes;
+  for(const road of extraRamps){
+    const left=road.nodes[0][0];
+    turfRect(left,-1.15,road.nodes.at(-1)[0]-left,2.3,'#1c5c393a');
+  }
+  const drawing=stroke?.from===0&&stroke.nodes.length>1;
+  if(ramp||drawing){
+    const nodes=drawing?stroke.nodes:ramp.nodes;
     if(nodes.length>1){
       const shadowZ=1.15;
       let far=0;
@@ -645,15 +847,12 @@ function flag(){
     path([at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)],c,c,.7)
   }
 }
-function track(){
-  const drawing=stroke?.nodes.length>1;
-  const points=drawing?stroke.nodes:(ramp||guide).nodes;
-  const width=drawing?1.13:(ramp||guide).loops.length?1.05:1.43;
+function paintRoad(points,width,preview=false){
   const middle=points.map(([x,y])=>P(x,y));
   const road=points.map(([x,y])=>P(x,y,width));
   const rear=points.map(([x,y])=>P(x,y,-width));
   const k=U*zoom;
-  if(!ramp&&!drawing){
+  if(preview){
     // Translucent preview shows the slope and width while leaving a
     // single, unambiguous dashed centre line for tracing.
     path([...rear,...road.slice().reverse()],'#e9faff68');
@@ -677,12 +876,25 @@ function track(){
       g.setLineDash([k*.54,k*.57]);line(middle,'#fff4af',max(1.4,k*.08));g.setLineDash([]);
     }
   }
+}
+function track(){
+  const drawing=stroke?.nodes.length>1;
+  const first=drawing&&stroke.from===0;
+  if(first)paintRoad(stroke.nodes,1.13);
+  else if(ramp)paintRoad(ramp.nodes,ramp.loops.length?1.05:1.43);
+  else if(!extraRamps.length)paintRoad(guide.nodes,1.43,true);
+  for(const road of extraRamps){
+    if(drawing&&stroke.existing===road)continue;
+    paintRoad(road.nodes,1.43);
+    if(phase==='draw')dot(...P(...road.nodes[0]),clamp(.24*U,4,11),'#ffcf17','#162e4c',2);
+  }
+  if(drawing&&stroke.from)paintRoad(stroke.nodes,1.13);
   if(phase==='draw'){
     const start=P(0,0);
     let r=clamp(.41*U,9,21);
     dot(...start,r*(1.45+.19*sin(clock*4)),'#ffffff54');
     dot(...start,r,'#ffcf17','#162e4c',r*.23);dot(...start,r*.41,'#fff');
-    if(!ramp&&!drawing&&mode!=='loop'){
+    if(!ramp&&!extraRamps.length&&!drawing&&mode!=='loop'){
       const [x,y]=start,k=min(U,H*.048);
       g.save();g.translate(x,y);g.scale(k,k);g.translate(0,.1*sin(clock*4));
       for(let [c,w] of [['#154271',.28],['#fff',.15]]){
@@ -796,23 +1008,23 @@ function burst(x,y,count){
   }
 }
 function dialog(kind){
-  release();paused=true;
+  release();paused=true;sound.stop();
   const result=kind!=='pause';
   const win=kind==='win',miss=kind==='miss';
   $('title').textContent=win?'You made it!':miss?'Almost!':'Paused';
   const help=editing
-    ? 'Drag a piece or the finish line to move it. Rotation turns a piece sideways. Tilt tips a hoop up or down. Clear All removes the pieces. Tap Undo to bring them back.'
-    : 'Drag from the yellow dot or the ramp to draw, or tap Loop. Tap Done to drive. Reach the flag for 100 points. Use Course to build your own obstacles.';
+    ? 'Drag a piece or the finish line to move it. Rotation turns a piece sideways. Tilt tips any piece up or down. Clear All removes the pieces. Tap Undo to bring them back.'
+    : 'Draw from the yellow dot. Start another stroke on the grass between the lines to add a ramp. Drag on a ramp to redraw it. Undo reverses the last edit. Tap Done to drive.';
   $('detail').textContent=win?'Course cleared! +100 points':miss?missTip:help;
   $('alt').hidden=win||(!miss&&(editing||phase!=='draw'));
-  $('alt').onclick=()=>{closeDialog();edit();useGuide()};
+  $('alt').onclick=()=>{closeDialog();rememberDrawing();edit();useGuide()};
   $('action').textContent=result?'Back to course':'Resume';
   $('action').onclick=()=>{
     closeDialog();
     if(result){
       const keep=ramp;
       edit();ramp=keep;
-      $('prompt').hidden=!!ramp;
+      syncDrawing();
     }
   };
   setBackgroundInert(true);
@@ -832,12 +1044,13 @@ window.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&phase==='draw'&&e.target.tagName!=='BUTTON'){e.preventDefault();go()}
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){
     if(phase!=='draw')return;
-    e.preventDefault();let h=ramp?clamp(ramp.nodes.at(-1)[1]+(e.key==='ArrowUp' ? .25 : -.25),0,7.8):guideHeight;
-    ramp=route(guide.nodes.map(([x,y])=>[x,y*h/guideHeight]));$('prompt').hidden=true;
+    e.preventDefault();rememberDrawing();let h=ramp?clamp(ramp.nodes.at(-1)[1]+(e.key==='ArrowUp' ? .25 : -.25),0,7.8):guideHeight;
+    ramp=guideAt(h);syncDrawing();
   }
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&phase!=='draw')dialog('pause')});
 function miss(message){
+  sound.miss();
   phase='fall';time=0;failed++;
   tip=message;
   missTip=message+(course.objects.length
@@ -854,6 +1067,7 @@ function simulate(dt){
   if(phase==='draw')return;
   time+=dt;
   if(phase==='drive'){
+    const ramp=flight.track;
     const transition=reduced ? .05 : .62;
     const follow=ease(time/transition);zoom=1+.24*follow;
     let anchor=car.x, loopSpeed=1;
@@ -873,7 +1087,7 @@ function simulate(dt){
       const [ax,ay]=ramp.at(car.d-half),[bx,by]=ramp.at(car.d+half);
       const angle=Math.atan2(by-ay,bx-ax);
       car.a=mix(angle,flight.angle,ease(1-(ramp.length-car.d)/.85));
-      if(car.d>=ramp.length){phase='air';time=0;car.x=L;car.y=flight.h;car.scale=1}
+      if(car.d>=ramp.length){sound.jump();phase='air';time=0;car.x=flight.x;car.y=flight.h;car.scale=1}
     }
   }else if(phase==='air'){
     const t=time*.86;
@@ -945,6 +1159,7 @@ function frame(now){
   if(phase==='draw'&&now-last<31&&!stroke)return;
   let elapsed=min(.08,(now-last)/1000);last=now;
   while(elapsed>0&&!paused){let dt=min(1/120,elapsed);simulate(dt);elapsed-=dt}
+  sound.engine();
   render();
 }
 window.addEventListener('resize',()=>{resize();render()});
@@ -985,7 +1200,7 @@ for(const {id,name,low,high,step,property} of fields){
 function sync(){
   const o=course.objects[selected];
   $('objectEdit').hidden=!o;
-  $('tiltGroup').hidden=o?.kind!=='hoop';
+  $('tiltGroup').hidden=!o;
   for(const {id,unit,property} of fields){
     if(property!=='gap'&&!o)continue;
     const input=$(id);
@@ -1012,15 +1227,14 @@ function setEditing(on){
   toggle.textContent=on?'Draw':'Course';
   toggle.setAttribute('aria-expanded',String(on));
   document.querySelector('main').classList.toggle('editing',on);
-  $('prompt').hidden=on||!!ramp;
+  syncDrawing();
   sync();
   if(changed)layout();
 }
 toggle.onclick=()=>{release();setEditing(!editing)};
 panel.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{
   const kind=b.dataset.kind;
-  const piece={kind,x:L+course.gap/2,y:kind==='hoop'?3:0,size:1,rot:0};
-  if(kind==='hoop')piece.tilt=0;
+  const piece={kind,x:L+course.gap/2,y:kind==='hoop'?3:0,size:1,rot:0,tilt:0};
   clearedPieces=null;
   course.objects.push(piece);
   selected=course.objects.length-1;sync();layout();persist();
@@ -1044,8 +1258,9 @@ $('deleteEdit').onclick=()=>{
 const oldDown=canvas.onpointerdown,oldMove=canvas.onpointermove,oldUp=canvas.onpointerup,oldCancel=canvas.onpointercancel;
 const deck={halfLength:1.6,halfWidth:2.5,thickness:.35};
 function handlePoint(o){
-  const height={wall:1.5,tunnel:3.15,platform:deck.thickness,hoop:0};
-  return P(o.x,o.y+height[o.kind]*o.size);
+  if(o.kind==='hoop')return P(o.x,o.y);
+  const frame=pieceFrame(o);
+  return P(...frame.point(0,o.kind==='tunnel'?3.15:frame.pivot,0));
 }
 canvas.onpointerdown=e=>{
   if(!editing)return oldDown(e);
@@ -1087,15 +1302,27 @@ function stopDrag(e){
 }
 canvas.onpointerup=e=>editing?stopDrag(e):oldUp(e);
 canvas.onpointercancel=canvas.onlostpointercapture=e=>editing?stopDrag(e):oldCancel(e);
-// Turn around the world vertical, then tilt about the hoop's own side axis.
-// The rim and the crossing test use the same plane through the hoop center.
-function hoopGeometry(o){
+// Turn around the vertical, then pitch about the piece's own side axis.
+function orientation(o){
   const turn=o.rot*PI/180, tilt=(o.tilt??0)*PI/180;
   const c=cos(turn),s=sin(turn),ct=cos(tilt),st=sin(tilt);
-  return {
-    x:o.x,y:o.y,radius:2.3*o.size,
-    up:[-c*st,ct,-s*st],side:[-s,0,c],normal:[c*ct,st,s*ct]
-  };
+  return {c,s,ct,st,up:[-c*st,ct,-s*st],side:[-s,0,c],normal:[c*ct,st,s*ct]};
+}
+function hoopGeometry(o){
+  return {...orientation(o),x:o.x,y:o.y,radius:2.3*o.size};
+}
+// Keep the lowest edge at the chosen height as a piece tilts. The road
+// center (or wall center) stays over the handle's course position.
+function pieceFrame(o){
+  const axes=orientation(o),{c,s,ct,st}=axes,k=o.size;
+  const wall=o.kind==='wall',pivot=wall?1.5:deck.thickness;
+  const length=wall?.25:o.kind==='tunnel'?tunnel.halfLength:deck.halfLength;
+  const center=o.y+k*(pivot*ct+length*abs(st));
+  function point(x,y,z){
+    const along=x*ct-(y-pivot)*st;
+    return [o.x+k*(along*c-z*s),center+k*(x*st+(y-pivot)*ct),k*(along*s+z*c)];
+  }
+  return {...axes,center,pivot,point};
 }
 function drawHoop(o,front){
   const {x,y,radius,up,side}=hoopGeometry(o);
@@ -1125,6 +1352,7 @@ function checkHoops(px,py,finishing){
       const t=from/(from-to);
       const dx=mix(px,car.x,t)-x,dy=mix(py,car.y,t)+1-y;
       if(Math.hypot(dx,dy)<=clearance){
+        sound.hoop();
         hoop.passed=true;
         continue;
       }
@@ -1141,11 +1369,11 @@ const tunnel={halfLength:3.85,halfWidth:2.25,cover:1.85,spring:1.72,inner:1.77,o
 const carHeight=2.05,carHalfWidth=1.05;
 function drawTunnel(o,front){
   const {halfLength:l,halfWidth:w,cover:d,spring:h,inner,outer}=tunnel;
-  const k=o.size,u=U*zoom*k,a=o.rot*PI/180,c=cos(a),s=sin(a);
+  const k=o.size,u=U*zoom*k,frame=pieceFrame(o);
   const road=deck.thickness,ink='#132c48',pen=max(.85,u*.055);
-  // Choose the visible portal and side regardless of the piece's rotation.
-  const along=s*ca-c*sa>0?-1:1,across=c*ca+s*sa<0?-1:1;
-  const Q=(x,y,z)=>P(o.x+k*(along*x*c-across*z*s),o.y+k*y,k*(along*x*s+across*z*c));
+  const facing=([x,y,z])=>(z*ca-x*sa)*cb+y*sb;
+  const along=facing(frame.normal)>0?-1:1,across=facing(frame.side)<0?-1:1;
+  const Q=(x,y,z)=>P(...frame.point(along*x,y,across*z));
   const fill=(points,color,border=ink)=>path(points.map(p=>Q(...p)),color,border,pen);
   const stripe=(points,color,width)=>line(points.map(p=>Q(...p)),color,max(.75,u*width));
   const slab=(from,to,left,right,y,color,border=null)=>fill([[from,y,left],[to,y,left],[to,y,right],[from,y,right]],color,border);
@@ -1154,7 +1382,7 @@ function drawTunnel(o,front){
     return [x,h+r*cos(t),r*sin(t)];
   });
   const profile=(x,r)=>[[x,road,-r],...arch(x,r),[x,road,r]];
-  const start=-Math.atan2(sb,abs(c*ca+s*sa)*cb);
+  const start=-Math.atan2(max(0,facing(frame.up)),abs(facing(frame.side)));
   const shell=(x,r=outer)=>[...arch(x,r,start),[x,road,r]];
   function portal(x,color,nearSide=false){
     const outline=nearSide?shell:profile;
@@ -1191,7 +1419,7 @@ function drawTunnel(o,front){
     portal(-d,'#d7effc');
   }
   // Draw the outside over the passing car, but behind a jump over the roof.
-  const above=car.y>=o.y+k*(h+outer);
+  const above=(car.y-frame.center)*frame.ct-(car.x-o.x)*frame.c*frame.st>=k*(h+outer-road);
   if(front===above)return;
   const near=shell(-d),far=shell(d);
   const skin=[...near,...far.slice().reverse()].map(p=>Q(...p));
@@ -1209,16 +1437,19 @@ function drawTunnel(o,front){
   portal(-d,'#d7effc',true);
 }
 function sandboxObstacle(o){
-  const a=o.rot*PI/180,c=cos(a),s=sin(a),k=o.size;
-  const Q=(x,y,z)=>P(o.x+k*(x*c-z*s),o.y+k*y,k*(x*s+z*c));
-  const F=(p,col)=>path(p.map(q=>Q(...q)),col,'#173450',2);
+  const {point}=pieceFrame(o);
   const wall=o.kind==='wall',h=wall?3:deck.thickness;
-  const w=wall?1.7:deck.halfWidth,d=wall?.25:deck.halfLength,b=0;
-  const sides=[[[-d,b,-w],[-d,h,-w],[-d,h,w],[-d,b,w]],[[d,b,-w],[d,b,w],[d,h,w],[d,h,-w]],[[-d,b,-w],[d,b,-w],[d,h,-w],[-d,h,-w]],[[-d,b,w],[-d,h,w],[d,h,w],[d,b,w]]];
-  const depth=p=>p.reduce((sum,q)=>sum+(q[0]*s+q[2]*c)*ca-(q[0]*c-q[2]*s)*sa,0)/p.length;
-  sides.sort((a,b)=>depth(a)-depth(b));
-  for(const side of sides)F(side,'#5486ad');
-  F([[-d,h,-w],[d,h,-w],[d,h,w],[-d,h,w]],o.kind==='platform'?'#ffe15a':'#a3d9f6');
+  const w=wall?1.7:deck.halfWidth,d=wall?.25:deck.halfLength;
+  const bottom=[[-d,0,-w],[d,0,-w],[d,0,w],[-d,0,w]].map(p=>point(...p));
+  const top=[[-d,h,-w],[d,h,-w],[d,h,w],[-d,h,w]].map(p=>point(...p));
+  const faces=[bottom,top];
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    faces.push([bottom[i],bottom[j],top[j],top[i]]);
+  }
+  const depth=ps=>ps.reduce((sum,[x,y,z])=>sum+(z*ca-x*sa)*cb+y*sb,0);
+  faces.sort((a,b)=>depth(a)-depth(b));
+  for(const ps of faces)face(ps,ps===top?(wall?'#a3d9f6':'#ffe15a'):'#5486ad','#173450',2);
 }
 obstacle=(front=false)=>{
   course.objects.forEach((o,i)=>{
@@ -1246,62 +1477,92 @@ function tunnelCeiling(o,offset){
   if(far>=tunnel.inner)return -Infinity;
   return tunnel.spring+sqrt(tunnel.inner**2-far**2)-carHeight/o.size;
 }
-// At z=0, intersect the rotated deck with the driving line. Expand that
-// interval by the wheelbase: the front axle arrives first, the rear leaves last.
+// The driving line is z=0. Intersect it with the rendered top plane,
+// accounting for the width of a turned road and the run of a pitched one.
 function platformBounds(o){
-  const angle=o.rot*PI/180;
+  const frame=pieceFrame(o),{c,s,ct,st,center}=frame;
   const road=o.kind==='tunnel'?tunnel:deck;
-  const half=o.size*min(road.halfLength/abs(cos(angle)),road.halfWidth/abs(sin(angle)));
-  const left=o.x-half-frontAxle,top=o.y+deck.thickness*o.size;
+  if(ct<1e-6)return null; // A vertical slab has no driving surface.
+  const half=o.size*min(road.halfLength*ct/abs(c),road.halfWidth/abs(s));
+  const slope=c*st/ct,flat=abs(slope)<1e-6;
+  const left=o.x-half-frontAxle,right=o.x+half-(flat?rearAxle:0);
+  const height=x=>center+slope*clamp(x-o.x,-half,half);
+  const angle=x=>x<o.x-half?0:atan(slope);
   const entrances=[];
   if(o.kind==='tunnel'){
-    // The portals are the narrowest points on a straight drive through a
-    // rotated tunnel. Only help if the car can actually drive all the way.
-    const span=tunnel.cover/abs(cos(angle));
-    const ceiling=tunnelCeiling(o,span*abs(sin(angle)));
+    const span=tunnel.cover*ct/abs(c);
+    const ceiling=tunnelCeiling(o,span*abs(s));
     if(ceiling>=deck.thickness)entrances.push({
-      piece:o,left,entry:o.x-span*o.size,exit:o.x+span*o.size,
-      ceiling:o.y+ceiling*o.size,roof:o.y+(tunnel.spring+tunnel.outer)*o.size
+      piece:o,left,entry:o.x-span*o.size,exit:o.x+span*o.size,slope,
+      ceiling:(ceiling-deck.thickness)*o.size/ct,
+      roof:(tunnel.spring+tunnel.outer-deck.thickness)*o.size/ct
     });
   }
-  return {left,right:o.x+half-rearAxle,top,entrances};
+  return {left,right,top:center,flat,height,angle,entrances};
 }
 function platformSurfaces(objects){
-  const bounds=objects.filter(o=>o.kind==='platform'||o.kind==='tunnel').map(platformBounds);
+  const bounds=objects.filter(o=>o.kind==='platform'||o.kind==='tunnel').map(platformBounds).filter(Boolean);
   bounds.sort((a,b)=>b.top-a.top||a.left-b.left);
-  // Join level sections before launch so there is no airborne frame at a seam.
   const surfaces=[];
   for(const b of bounds){
     const prev=surfaces.at(-1);
-    if(prev&&prev.top===b.top&&b.left<=prev.right){
+    if(prev?.flat&&b.flat&&prev.top===b.top&&b.left<=prev.right){
       prev.right=max(prev.right,b.right);
       prev.entrances.push(...b.entrances);
     }else surfaces.push(b);
   }
   return surfaces;
 }
-function platformLanding(x0,y0,x1,y1){
-  // Highest first is the earliest contact on a descending path.
-  for(const surface of flight.surfaces){
-    const {left,right,top}=surface;
-    // Roll up a low curb already under the front axle at takeoff, even on a
-    // slight incline. Keep the jump if its arc will clear the curb on its own.
-    if(x0===L&&left<=L&&L<right&&top-y0<=wheelRadius&&
-       top>y0+max(0,flight.vy)**2/(2*gravity))return {surface,x:L};
-    if(y1>=y0||y1>top||y0<top)continue;
-    const x=mix(x0,x1,(y0-top)/(y0-y1));
-    // Exclude the departure point so we cannot land on the same edge again.
-    if(x>=left&&x<right)return {surface,x};
+// A ground stroke has its own run-up, surface and takeoff. Landing in the
+// grass before it lets the car roll up to it. Bare gaps still need a jump.
+function addDrawnRoads(){
+  let left=flight.x;
+  for(const {nodes} of extraRamps){
+    const start=nodes[0][0],right=nodes.at(-1)[0];
+    if(start<left-.001||start>=land)continue;
+    function height(x){
+      if(x<=start)return 0;
+      if(x>=right)return nodes.at(-1)[1];
+      let lo=0,hi=nodes.length-1;
+      while(hi-lo>1){
+        const mid=(lo+hi)>>1;
+        if(nodes[mid][0]<=x)lo=mid;else hi=mid;
+      }
+      const [x0,y0]=nodes[lo],[x1,y1]=nodes[hi];
+      return mix(y0,y1,(x-x0)/(x1-x0));
+    }
+    const angle=x=>{
+      const a=x-.55,b=min(right,x+.55);
+      return b<=a?0:atan(clamp((height(b)-height(a))/(b-a),-1,1));
+    };
+    flight.surfaces.push({left,right,height,angle,entrances:[]});
+    left=right;
   }
-  return null;
+  if(left<L)flight.surfaces.push({left,right:L,height:()=>0,angle:()=>0,entrances:[]});
+}
+function platformLanding(x0,y0,x1,y1){
+  // Find the first point of contact relative to each moving height profile.
+  let hit=null;
+  for(const surface of flight.surfaces){
+    const {left,right,height}=surface;
+    if(x1<left||x0>=right)continue;
+    const top=height(x0);
+    if(x0===flight.x&&left<=x0&&top-y0<=wheelRadius&&
+       top>y0+max(0,flight.vy)**2/(2*gravity))return {surface,x:x0};
+    const before=y0-top,after=y1-height(x1);
+    if(before<0||after>0||after>=before)continue;
+    const x=mix(x0,x1,before/(before-after));
+    if(x>=left&&x<right&&(!hit||x<hit.x))hit={surface,x};
+  }
+  return hit;
 }
 // Look ahead when the front wheels reach the road or arch. Preserve jumps
 // that can land normally, fit under the arch, or clear the entire roof.
 function tunnelAssist(vy){
   for(const surface of flight.surfaces)for(const entrance of surface.entrances){
-    const {left,entry,exit,ceiling,roof,piece}=entrance;
+    const {left,entry,exit,ceiling,roof,piece,slope}=entrance;
     if(car.x<left||car.x>exit)continue;
-    const drop=car.y-surface.top;
+    const drop=car.y-surface.height(car.x);
     if(drop<0){
       // Lift by at most one wheel diameter, only on the approach. A rising
       // jump that can still reach the road keeps its original trajectory.
@@ -1309,8 +1570,8 @@ function tunnelAssist(vy){
     }else{
       if(car.x+frontAxle<entry)continue;
       const start=max(0,(entry-car.x)/flight.vx),end=(exit-car.x)/flight.vx;
-      const height=t=>car.y+vy*t-gravity*t*t/2;
-      const peak=height(clamp(vy/gravity,start,end));
+      const height=t=>car.y+vy*t-gravity*t*t/2-surface.height(car.x+flight.vx*t);
+      const peak=height(clamp((vy-slope*flight.vx)/gravity,start,end));
       if(peak<=ceiling||min(height(start),height(end))>=roof)continue;
     }
     // A roof impact slows forward travel while the car drops to the road.
@@ -1320,22 +1581,40 @@ function tunnelAssist(vy){
   }
   return null;
 }
-function landOn(surface,x){
+function landOn(surface,x,impact){
+  sound.land(impact);
   support=surface;
-  car.x=x;car.y=surface.top;car.a=0;phase='platform';time=0;
+  car.x=x;car.y=surface.height(x);car.a=surface.angle(x);phase='platform';time=0;
   flight.assist=null;
 }
 // Check the car against the arched cross-section at its position in the
 // tunnel. A sideways or undersized passage has solid walls.
 function hitsTunnel(o){
-  const a=o.rot*PI/180, dx=(car.x-o.x)/o.size;
-  const y=(car.y-o.y)/o.size,top=y+carHeight/o.size;
-  if(abs(dx*cos(a))>tunnel.cover||top<=deck.thickness)return false;
-  const offset=abs(dx*sin(a)),near=max(0,offset-carHalfWidth/o.size);
+  const {center,c,s,ct,st}=pieceFrame(o);
+  const dx=(car.x-o.x)/o.size,dy=(car.y-center)/o.size;
+  const y=deck.thickness+dy*ct-dx*c*st,top=y+carHeight/o.size;
+  if(abs(dx*c*ct+dy*st)>tunnel.cover||top<=deck.thickness)return false;
+  const offset=abs(dx*s),near=max(0,offset-carHalfWidth/o.size);
   if(near>tunnel.outer)return false;
   const roof=tunnel.spring+sqrt(tunnel.outer**2-near**2);
   if(y>=roof)return false;
   return y>tunnelCeiling(o,offset);
+}
+// Intersect the car's vertical center line with the oriented solid.
+function hitsSolid(o){
+  const {center,c,s,ct,st}=pieceFrame(o);
+  const wall=o.kind==='wall',dx=(car.x-o.x)/o.size;
+  if(abs(dx*s)>(wall?1.7:deck.halfWidth))return false;
+  let low=(car.y-center)/o.size,high=low+1.6/o.size;
+  function within(offset,scale,radius){
+    if(abs(scale)<1e-8)return abs(offset)<=radius;
+    const a=(-radius-offset)/scale,b=(radius-offset)/scale;
+    low=max(low,min(a,b));high=min(high,max(a,b));
+    return low<=high;
+  }
+  const middle=wall?0:-deck.thickness/2;
+  return within(dx*c*ct,st,wall ? .25 : deck.halfLength)&&
+    within(-dx*c*st-middle,ct,wall?1.5:deck.thickness/2);
 }
 function sandboxCamera(dt){
  focus=car.x;pan+=(car.x-2.8-pan)*min(1,dt*4.7);zoom+=(1.24-zoom)*dt*3;
@@ -1343,6 +1622,7 @@ function sandboxCamera(dt){
  particles=particles.filter(p=>p.life>0);
 }
 function finishCourse(){
+ sound.finish();
  score+=100;$('points').textContent=score.toLocaleString();save(level);
  if(phase==='platform'){dialog('win');return}
  phase='roll';time=0;burst(car.x,.35,38);
@@ -1353,33 +1633,36 @@ simulate=dt=>{
  const px=car.x,py=car.y;
  let landed=false;
  if(phase==='platform'){
-  car.x=min(support.right,car.x+flight.vx*dt*.86);
-  car.y=support.top;car.a=0;
-  car.spin+=(car.x-px)/wheelRadius;
+  car.x=min(support.right,car.x+flight.vx*cos(car.a)*dt*.86);
+  car.y=support.height(car.x);car.a=support.angle(car.x);
+  car.spin+=Math.hypot(car.x-px,car.y-py)/wheelRadius;
   if(car.x===support.right&&car.x<land){
-   airOrigin={x:car.x,y:car.y,vy:0};
+   // Leave each road along its own tangent, retaining the course and hoops.
+   airOrigin={x:car.x,y:car.y,vy:v*sin(car.a),angle:car.a};
+   if(car.a)flight.vx=v*cos(car.a);
+   if(car.a>0)sound.jump();
    support=null;phase='air';time=0;
   }
  }else if(flight.assist){
   const {x,y,a,drop,duration,travel,surface}=flight.assist;
   const t=min(1,time/duration);
   car.x=x+travel*(drop<0?t:t*(.45+.55*t));
-  car.y=mix(y,surface.top,drop<0?ease(t):t*(.6+.4*t));
-  car.a=mix(a,0,ease(t));
+  car.y=mix(y,surface.height(car.x),drop<0?ease(t):t*(.6+.4*t));
+  car.a=mix(a,surface.angle(car.x),ease(t));
   car.spin+=(car.x-px)/wheelRadius;
-  if(t===1)landOn(surface,car.x);
+  if(t===1)landOn(surface,car.x,max(0,drop)/duration);
  }else{
-  const t=time*.86,origin=airOrigin||{x:L,y:flight.h,vy:flight.vy};
+  const t=time*.86,origin=airOrigin||{x:flight.x,y:flight.h,vy:flight.vy,angle:flight.angle};
   car.x=origin.x+flight.vx*t;car.y=origin.y+origin.vy*t-gravity*t*t/2;
-  car.a=airOrigin?-.14*ease(t/.85):flight.angle*(1-ease(t/.72))-.14*ease(t/.85);
+  car.a=origin.angle*(1-ease(t/.72))-.14*ease(t/.85);
   car.spin+=dt*v/wheelRadius;car.scale=1;
   const vy=origin.vy-gravity*t;
   const hit=platformLanding(px,py,car.x,car.y);
   if(!hit)flight.assist=tunnelAssist(vy);
-  if(hit)landOn(hit.surface,hit.x);
+  if(hit)landOn(hit.surface,hit.x,v*sin(hit.surface.angle(hit.x))-vy);
   else if(flight.assist)time=0;
   else if(car.y<=0&&vy<0){
-   car.y=0;
+   sound.land(-vy);car.y=0;
    if(car.x>=land-.48){car.x=max(land,car.x);landed=true}
    else miss('Try a higher ramp!');
   }
@@ -1388,10 +1671,9 @@ simulate=dt=>{
  if(phase!=='fall'&&!checkHoops(px,py,finishing))miss('Missed the hoop!');
  if(phase!=='fall'&&!landed)for(const o of course.objects){
   if(o.kind==='tunnel'&&o!==flight.assist?.piece&&hitsTunnel(o)){miss('Hit the tunnel!');break}
-  if(o.kind!=='wall')continue;
-  const a=o.rot*PI/180,k=o.size;
-  const half=k*(.25*abs(cos(a))+1.7*abs(sin(a)));
-  if(abs(car.x-o.x)<=half&&car.y+1.6>o.y&&car.y<o.y+3*k){miss('Hit an obstacle!');break}
+  if((o.kind==='wall'||(o.kind==='platform'&&abs(o.tilt)===90))&&hitsSolid(o)){
+   miss('Hit an obstacle!');break
+  }
  }
  if(finishing&&phase!=='fall')finishCourse();
  sandboxCamera(dt);
