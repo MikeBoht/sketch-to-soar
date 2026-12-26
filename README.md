@@ -12,13 +12,16 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 | Control | What it does |
 | --- | --- |
-| Drag from the yellow dot | Draw a ramp. A nearly closed circle becomes a loop with a smooth exit. |
+| Drag from the yellow dot, guide, or existing ramp | Draw a ramp. A nearly closed circle becomes a loop with a smooth exit. |
 | Loop / Clear | Try the preset loop or erase the ramp. Course pieces stay in place. |
 | ↑ / ↓ | Start with the guide, then adjust the ramp height in 0.25 m steps. |
 | Done! / Enter | Drive the ramp. |
 | Pause / Escape | Pause and resume. Use guide loads the example ramp while drawing. |
 | Course / Draw | Switch between placing obstacles and sketching the ramp. |
+| Clear All / Undo | Remove all course pieces while keeping the ramp, finish distance, and score. Undo is available until you add a piece or leave the editor. |
 | Back to course | Keep the last ramp so you can adjust it or run it again. |
+
+Taps and drags that start away from the ramp leave the sketch alone. Redrawing starts after moving at least 3 pixels with a mouse or 5 pixels with a finger. You can then draw anywhere.
 
 A successful run earns 100 points. The browser saves the score and course locally. Reloading clears the sketch. The same guide appears on every custom course, so some layouts need a different ramp.
 
@@ -31,6 +34,15 @@ Tap **Course** and choose a hoop, wall, tunnel, or platform. Drag a piece to mov
 Select a hoop and use **Rotation** to turn it sideways and **Tilt** to tip it up or down. Both move in 5° steps. A 0° tilt leaves the hoop upright. At ±90° it lies flat, so the car must climb or descend through the opening. Older courses open with a tilt of 0°.
 
 To try a tilted jump with the guide, use a 9 m finish distance. Add a hoop at the midpoint and set its height to **6 m**, rotation to **−20°**, and tilt to **30°**. Choose **Draw**, then **Pause**, **Use guide**, and **Done!**.
+
+### Drive through a tunnel
+
+1. Start with an empty course and set the finish distance to **12 m**.
+2. Add a **Tunnel** at the midpoint and leave the size, height, and rotation at their defaults.
+3. Tap **Draw** and sketch a low ramp ending about **0.5 m** above the grass. For a precise keyboard example, clear the sketch, press ↑ once, then press ↓ twelve times.
+4. Tap **Done!**. The car lands on the entrance road, passes under the arch, then rolls off the exit road toward the flag.
+
+At normal size the covered section is 3.7 m long, with 2 m of exposed road on each side. You can connect either end to a platform at the same road height. A high jump can clear the roof. A sideways or very small tunnel can block the car.
 
 ### Try a platform jump
 
@@ -60,4 +72,5 @@ The tests draw using browser input, inspect the trajectory at 120 physics steps 
 - **Flight.** The end height and slope determine the launch velocity. In the sandbox the car launches at 13 m/s. The guide flies about 15.4 m on its own. Walls and tunnel roofs check for overlap.
 - **Hoops.** The renderer draws the far arc behind the car and the near arc in front. The game checks where the car's center crosses the rotated hoop plane between physics steps. A pass needs to fall inside the opening with 0.8 m of clearance from the rim. This keeps the same arcade tolerance as the original upright hoop.
 - **Platforms.** Each platform is a horizontal deck. Rotation turns it around the vertical axis. The height control sets its base, and its top is 0.35 m above the base at normal size. At launch, the game intersects each rotated deck with the driving line and accounts for the front and rear axle positions. Level sections that can support the car continuously form one surface. Driving off the last support starts a new fall with the same horizontal speed.
+- **Tunnels.** The road uses the same wheel support as a platform. The car's width and height determine whether it fits under the rotated arch. The renderer draws the interior behind the car and the near wall in front as it passes through.
 - **Progress.** The active game is the sandbox. Earlier level generation and collectible logic remain in the file but are unreachable from the sandbox UI. The local storage keys are `sketch-to-soar.sandbox.1` and `sketch-to-soar.progress.1`.

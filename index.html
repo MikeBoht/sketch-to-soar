@@ -54,7 +54,14 @@ p{font-size:max(.82em,16px);font-weight:700;line-height:1.4;margin:.6em auto 1.2
 main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-top) + 65px))}
 #courseEditor{position:absolute;top:var(--panelTop);right:max(12px,env(safe-area-inset-right));width:var(--sidebar);max-height:calc(100% - var(--panelTop) - 16px);overflow:auto;touch-action:pan-y;background:#fffffffa;border:3px solid var(--ink);border-radius:20px;padding:14px;box-shadow:0 5px var(--shadow),inset 0 -5px #daf3ff;font:700 16px/1.3 system-ui}
 .editing nav{width:calc(100% - var(--sidebar) - 20px)}
-.editing #clear,.editing #loop{display:none}
+.editing #clear,.editing #loop,main:not(.editing) #clearAll{display:none}
+#clearAll:disabled{opacity:.65;cursor:default}
+#clearAll.undo{color:#17548a;background:#e5f5ff;box-shadow:0 .16em var(--shadow),inset 0 -.22em #acd5f1}
+@media(orientation:landscape) and (max-width:730px){
+  .editing nav{gap:5px}
+  .editing nav button,.editing #done{font-size:clamp(13px,2.45vw,16px);min-width:0;padding-inline:.48em}
+  .editing #done svg{display:none}
+}
 .editing canvas{cursor:grab}
 .editing canvas:active{cursor:grabbing}
 #courseEditor .pieceGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -66,7 +73,7 @@ main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-
 #courseEditor input[type=range]{flex:1;min-width:0;width:100%;height:46px;margin:0;accent-color:#2378b5;touch-action:pan-y}
 #courseEditor output{color:#136397;font-variant-numeric:tabular-nums}
 #pieceActions{margin-top:12px;justify-content:space-between;font-size:14px}
-#deleteEdit{color:#8d202d;background:#ffe9e9;box-shadow:0 3px var(--shadow),inset 0 -3px #f9bfc3}
+#deleteEdit,#clearAll{color:#8d202d;background:#ffe9e9;box-shadow:0 3px var(--shadow),inset 0 -3px #f9bfc3}
 @media(max-aspect-ratio:1/1){
   .editing header{flex-direction:row;gap:0}
   .editing #logo{width:32vw}
@@ -144,11 +151,12 @@ main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-
 <div id="prompt" aria-live="polite"><svg viewBox="0 0 48 48" stroke="#122f4c" stroke-width="3" stroke-linejoin="round"><path fill="#ffca17" d="m4 44 4-15L33 4q3-3 6 0l5 5q3 3 0 6L19 40Z"/><path fill="#ff7f7c" d="m29 8 4-4q3-3 6 0l5 5q3 3 0 6l-4 4Z"/><path d="M8 29 19 40 4 44Z" fill="#ffefcb"/><path d="m6 38 4 4-6 2Z"/><path d="M15 27 28 14" stroke="#fff386"/><path d="m25 12 11 11 4-4L29 8Z" fill="#bce5ff"/></svg><span>Draw your ramp!</span></div>
 <nav id="controls">
 <button id="course" aria-controls="courseEditor">Course</button>
+<button id="clearAll">Clear All</button>
 <button id="clear"><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M9 28 3 22Q1 20 3 18L18 3Q20 1 22 3L29 10Q31 12 29 14L15 28Z" fill="#ff91a0"/><path d="m10 11 12 12 7-9q2-2 0-4l-7-7q-2-2-4 0Z" fill="#9fe5fc"/><path d="M11 28H31"/></svg>Clear</button>
 <button id="loop"><svg viewBox="0 0 32 32"><path d="M2 25H13C31 25 28 6 16 6S1 25 19 25H30" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>Loop</button>
 <button id="done" class="primary"><svg viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>Done!</button>
 </nav>
-<span id="version">v1.3.4</span>
+<span id="version">v1.3.5</span>
 <section id="courseEditor" aria-label="Course editor" hidden>
   <div class="pieceGrid">
     <button data-kind="hoop">Hoop</button><button data-kind="wall">Wall</button>
@@ -367,25 +375,48 @@ function finishRamp(raw){
   }
   return route(pts,loops);
 }
-function sample(e){
-  const [u,h]=strokePoint(e.clientX,e.clientY);
-  const x=clamp(u,0,L),y=clamp(h,0,8.4);
-  const nodes=stroke.nodes;
-  if(nodes.length&&dist(nodes.at(-1),[x,y])<.047)return;
-  stroke.length+=nodes.length?dist(nodes.at(-1),[x,y]):0;
-  if(stroke.length>105)return;
-  nodes.push([x,y]);
-  if(nodes.length>1||x>.32)$('prompt').hidden=true;
+// Test across the projected width of each road sample, including loops.
+// Only the press is constrained. The rest of the gesture is free to go anywhere.
+function onRamp(e){
+  const p=[e.clientX,e.clientY], path=ramp||guide;
+  const width=path.loops.length?1.05:1.43;
+  const margin=max(e.pointerType==='touch'?12:6,U*.1);
+  if(dist(p,P(0,0))<=clamp(.41*U,9,21)+margin)return true;
+  return path.nodes.some(([x,y])=>{
+    const a=P(x,y,-width),b=P(x,y,width);
+    const dx=b[0]-a[0],dy=b[1]-a[1];
+    const t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy);
+    return dist(p,between(a,b,clamp(t,0,1)))<=margin;
+  });
 }
-function release(){
+function addSample(px,py){
+  const [u,h]=strokePoint(px,py);
+  const point=[clamp(u,0,L),clamp(h,0,8.4)];
+  const nodes=stroke.nodes;
+  const step=nodes.length?dist(nodes.at(-1),point):0;
+  if(nodes.length&&step<.047)return;
+  stroke.length+=step;
+  if(stroke.length>105)return;
+  nodes.push(point);
+  if(nodes.length>1)$('prompt').hidden=true;
+}
+function sample(e){
+  if(!stroke.nodes.length){
+    if(dist(stroke.start,[e.clientX,e.clientY])<stroke.threshold)return;
+    addSample(...stroke.start);
+  }
+  addSample(e.clientX,e.clientY);
+}
+function release(cancel=false){
   if(!stroke)return;
-  if(stroke.nodes.length>1||stroke.nodes[0]?.[0]>.32)ramp=finishRamp(stroke.nodes);
+  if(!cancel&&stroke.nodes.length>1)ramp=finishRamp(stroke.nodes);
   stroke=null;
+  $('prompt').hidden=!!ramp;
 }
 canvas.onpointerdown=e=>{
-  if(paused||phase!=='draw'||stroke||e.button!==0)return;
+  if(paused||phase!=='draw'||stroke||e.button!==0||!onRamp(e))return;
   canvas.setPointerCapture(e.pointerId);
-  stroke={id:e.pointerId,nodes:[],length:0};sample(e);
+  stroke={id:e.pointerId,start:[e.clientX,e.clientY],threshold:e.pointerType==='touch'?5:3,nodes:[],length:0};
 };
 canvas.onpointermove=e=>{
   if(stroke?.id!==e.pointerId)return;
@@ -393,7 +424,7 @@ canvas.onpointermove=e=>{
   sample(e);
 };
 canvas.onpointerup=e=>{if(stroke?.id===e.pointerId){sample(e);release()}};
-canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(stroke?.id===e.pointerId)release()};
+canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(stroke?.id===e.pointerId)release(true)};
 function useGuide(){ramp=guide;$('prompt').hidden=true}
 function go(){
   if(phase!=='draw'||paused)return;
@@ -579,8 +610,8 @@ function meadow(){
     for(const side of [-1,1])marker(land,side*2.7);
   }
   // The shadow under a drawn track makes steep ramps easier to judge.
-  if(ramp||stroke){
-    const nodes=stroke?.nodes||ramp.nodes;
+  if(ramp||stroke?.nodes.length>1){
+    const nodes=stroke?.nodes.length>1?stroke.nodes:ramp.nodes;
     if(nodes.length>1){
       const shadowZ=1.15;
       let far=0;
@@ -615,7 +646,7 @@ function flag(){
   }
 }
 function track(){
-  const drawing=stroke&&stroke.nodes.length;
+  const drawing=stroke?.nodes.length>1;
   const points=drawing?stroke.nodes:(ramp||guide).nodes;
   const width=drawing?1.13:(ramp||guide).loops.length?1.05:1.43;
   const middle=points.map(([x,y])=>P(x,y));
@@ -770,8 +801,8 @@ function dialog(kind){
   const win=kind==='win',miss=kind==='miss';
   $('title').textContent=win?'You made it!':miss?'Almost!':'Paused';
   const help=editing
-    ? 'Add a piece and drag it into place. Rotation turns it sideways. Tilt tips a hoop up or down. Drag the finish line to change the distance. Tap Draw to sketch a ramp.'
-    : 'Draw from the yellow dot, or tap Loop. Tap Done to drive. Reach the flag for 100 points. Use Course to build your own obstacles.';
+    ? 'Drag a piece or the finish line to move it. Rotation turns a piece sideways. Tilt tips a hoop up or down. Clear All removes the pieces. Tap Undo to bring them back.'
+    : 'Drag from the yellow dot or the ramp to draw, or tap Loop. Tap Done to drive. Reach the flag for 100 points. Use Course to build your own obstacles.';
   $('detail').textContent=win?'Course cleared! +100 points':miss?missTip:help;
   $('alt').hidden=win||(!miss&&(editing||phase!=='draw'));
   $('alt').onclick=()=>{closeDialog();edit();useGuide()};
@@ -920,7 +951,7 @@ window.addEventListener('resize',()=>{resize();render()});
 
 // Sandbox editor
 const sandboxKey='sketch-to-soar.sandbox.1';
-let course={gap:9,objects:[]}, selected=-1, editing=false, drag=null;
+let course={gap:9,objects:[]}, selected=-1, editing=false, drag=null, clearedPieces=null;
 try{const saved=JSON.parse(localStorage.getItem(sandboxKey));if(saved&&Number.isFinite(saved.gap)&&Array.isArray(saved.objects))course=saved}catch{}
 const persist=()=>{try{localStorage.setItem(sandboxKey,JSON.stringify(course))}catch{}};
 const panel=$('courseEditor'), toggle=$('course');
@@ -962,7 +993,12 @@ function sync(){
     $(id+'Value').value=input.value+unit;
   }
   $('editorHint').textContent=o?'Drag the '+o.kind+' to move it.':'Drag the finish line or add a piece.';
+  if(o?.kind==='tunnel')$('editorHint').textContent='Drag to move. Try a low ramp.';
   $('deleteEdit').hidden=!o;
+  const clearAll=$('clearAll');
+  clearAll.disabled=!course.objects.length&&!clearedPieces;
+  clearAll.textContent=clearedPieces?'Undo':'Clear All';
+  clearAll.classList.toggle('undo',!!clearedPieces);
 }
 function layout(){
   nominal=levelGap=course.gap;land=L+nominal;focus=land/2;fitCourse();
@@ -970,6 +1006,7 @@ function layout(){
 function setEditing(on){
   const changed=editing!==on;
   if(drag)persist();
+  if(!on)clearedPieces=null;
   editing=on;drag=null;
   panel.hidden=!on;
   toggle.textContent=on?'Draw':'Course';
@@ -984,9 +1021,21 @@ panel.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{
   const kind=b.dataset.kind;
   const piece={kind,x:L+course.gap/2,y:kind==='hoop'?3:0,size:1,rot:0};
   if(kind==='hoop')piece.tilt=0;
+  clearedPieces=null;
   course.objects.push(piece);
   selected=course.objects.length-1;sync();layout();persist();
 });
+$('clearAll').onclick=()=>{
+  if(drag)return;
+  if(clearedPieces){
+    course.objects=clearedPieces;
+    clearedPieces=null;
+  }else{
+    clearedPieces=course.objects;
+    course.objects=[];
+  }
+  selected=-1;sync();layout();persist();
+};
 $('deleteEdit').onclick=()=>{
   if(selected>=0)course.objects.splice(selected,1);
   selected=-1;sync();layout();persist();
@@ -1086,21 +1135,94 @@ function checkHoops(px,py,finishing){
   }
   return true;
 }
+// The tunnel and its road share one local frame. Lengths are half-extents
+// along the road and across it. The curved roof starts at spring height.
+const tunnel={halfLength:3.85,halfWidth:2.25,cover:1.85,spring:1.72,inner:1.77,outer:2.18};
+function drawTunnel(o,front){
+  const {halfLength:l,halfWidth:w,cover:d,spring:h,inner,outer}=tunnel;
+  const k=o.size,u=U*zoom*k,a=o.rot*PI/180,c=cos(a),s=sin(a);
+  const road=deck.thickness,ink='#132c48',pen=max(.85,u*.055);
+  // Choose the visible portal and side regardless of the piece's rotation.
+  const along=s*ca-c*sa>0?-1:1,across=c*ca+s*sa<0?-1:1;
+  const Q=(x,y,z)=>P(o.x+k*(along*x*c-across*z*s),o.y+k*y,k*(along*x*s+across*z*c));
+  const fill=(points,color,border=ink)=>path(points.map(p=>Q(...p)),color,border,pen);
+  const stripe=(points,color,width)=>line(points.map(p=>Q(...p)),color,max(.75,u*width));
+  const slab=(from,to,left,right,y,color,border=null)=>fill([[from,y,left],[to,y,left],[to,y,right],[from,y,right]],color,border);
+  const arch=(x,r,start=-PI/2,end=PI/2)=>Array.from({length:33},(_,i)=>{
+    const t=mix(start,end,i/32);
+    return [x,h+r*cos(t),r*sin(t)];
+  });
+  const profile=(x,r)=>[[x,road,-r],...arch(x,r),[x,road,r]];
+  const start=-Math.atan2(sb,abs(c*ca+s*sa)*cb);
+  const shell=(x,r=outer)=>[...arch(x,r,start),[x,road,r]];
+  function portal(x,color,nearSide=false){
+    const outline=nearSide?shell:profile;
+    const rim=[...outline(x,outer),...outline(x,inner).reverse()];
+    path(rim.map(p=>Q(...p)),color,ink,pen,!nearSide);
+    stripe(outline(x,inner+.08),'#427095',.105);
+    // Reflective markings on the two jambs and a lamp above the opening.
+    for(const sign of nearSide?[1]:[-1,1]){
+      const z=sign*(inner+.035),edge=sign*(outer-.035);
+      fill([[x,road,z],[x,road,edge],[x,h,edge],[x,h,z]],ink);
+      for(let y=road+.06;y<h-.3;y+=.42)
+        fill([[x,y,z],[x,y+.18,edge],[x,y+.38,edge],[x,y+.2,z]],'#ffcb29',null);
+    }
+    stripe([[x,h+outer-.21,-.28],[x,h+outer-.21,.28]],ink,.24);
+    stripe([[x,h+outer-.21,-.25],[x,h+outer-.21,.25]],'#fff3a3',.13);
+  }
+  if(!front){
+    // The asphalt continues past both portals and is shaded inside the bore.
+    fill([[-l,0,-w],[-l,0,w],[-l,road,w],[-l,road,-w]],'#51647a');
+    fill([[-l,0,w],[l,0,w],[l,road,w],[-l,road,w]],'#384865');
+    slab(-l,l,-w,w,road,'#435575',ink);
+    for(const sign of [-1,1]){
+      slab(-l,l,sign*(w-.18),sign*w,road,'#b3cee0',ink);
+      slab(-l,l,sign*1.48,sign*1.59,road,'#ffbf20');
+    }
+    for(let i=-3;i<=3;i++)slab(i*1.08-.3,i*1.08+.3,-.06,.06,road,'#fff9d6');
+    slab(-d,d,-inner,inner,road,'#0b1e3bbd');
+    portal(d,'#527695');
+    const lining=x=>profile(x,inner).slice(0,18);
+    fill([...lining(-d),...lining(d).reverse()],'#172b49');
+    stripe([[-d,road+.22,-inner],[d,road+.22,-inner]],'#637c9a',.14);
+    for(let i=-1;i<=1;i++)stripe([[i-.22,h,-inner],[i+.22,h,-inner]],'#ffe597',.095);
+    // The car passes in front of the far jamb as it enters the arch.
+    portal(-d,'#d7effc');
+  }
+  // Draw the outside over the passing car, but behind a jump over the roof.
+  const above=car.y>=o.y+k*(h+outer);
+  if(front===above)return;
+  const near=shell(-d),far=shell(d);
+  const skin=[...near,...far.slice().reverse()].map(p=>Q(...p));
+  const roof=grad(Q(0,h+outer,0)[1],Q(0,h,outer)[1],'#d3f5ff','#75b8e5','#417eb4','#2a5785');
+  path(skin,roof,ink,pen);
+  for(const x of [-d+.22,0,d-.22]){
+    stripe(shell(x),'#254d78',.085);
+    stripe(shell(x+.045),'#badffa',.045);
+  }
+  fill([[-d,road,outer],[d,road,outer],[d,road+.26,outer],[-d,road+.26,outer]],'#a1c8db');
+  for(const x of [-.65,0,.65]){
+    const arrow=[[x-.16,1.48,outer],[x+.13,1.21,outer],[x-.16,.94,outer]];
+    stripe(arrow,ink,.24);stripe(arrow,'#ffd535',.13);
+  }
+  portal(-d,'#d7effc',true);
+}
 function sandboxObstacle(o){
   const a=o.rot*PI/180,c=cos(a),s=sin(a),k=o.size;
   const Q=(x,y,z)=>P(o.x+k*(x*c-z*s),o.y+k*y,k*(x*s+z*c));
   const F=(p,col)=>path(p.map(q=>Q(...q)),col,'#173450',2);
-  const h=o.kind==='wall'?3:o.kind==='tunnel'?3.4:deck.thickness,w=o.kind==='platform'?deck.halfWidth:1.7,d=o.kind==='wall'?.25:o.kind==='platform'?deck.halfLength:1.6,b=o.kind==='tunnel'?h-.5:0;
+  const wall=o.kind==='wall',h=wall?3:deck.thickness;
+  const w=wall?1.7:deck.halfWidth,d=wall?.25:deck.halfLength,b=0;
   const sides=[[[-d,b,-w],[-d,h,-w],[-d,h,w],[-d,b,w]],[[d,b,-w],[d,b,w],[d,h,w],[d,h,-w]],[[-d,b,-w],[d,b,-w],[d,h,-w],[-d,h,-w]],[[-d,b,w],[-d,h,w],[d,h,w],[d,b,w]]];
   const depth=p=>p.reduce((sum,q)=>sum+(q[0]*s+q[2]*c)*ca-(q[0]*c-q[2]*s)*sa,0)/p.length;
   sides.sort((a,b)=>depth(a)-depth(b));
   for(const side of sides)F(side,'#5486ad');
   F([[-d,h,-w],[d,h,-w],[d,h,w],[-d,h,w]],o.kind==='platform'?'#ffe15a':'#a3d9f6');
-  if(o.kind==='tunnel')for(const z of [-w,w])line([Q(-d,0,z),Q(-d,h,z)],'#173450',max(3,U*k*.2))
 }
 obstacle=(front=false)=>{
   course.objects.forEach((o,i)=>{
     if(o.kind==='hoop')drawHoop(o,front);
+    else if(o.kind==='tunnel')drawTunnel(o,front);
     else if(!front)sandboxObstacle(o);
     if(front&&editing&&i===selected)dot(...handlePoint(o),max(6,U*.23),'#fff','#173450',3);
   });
@@ -1121,11 +1243,12 @@ let support=null, airOrigin=null;
 // interval by the wheelbase: the front axle arrives first, the rear leaves last.
 function platformBounds(o){
   const angle=o.rot*PI/180;
-  const half=o.size*min(deck.halfLength/abs(cos(angle)),deck.halfWidth/abs(sin(angle)));
+  const road=o.kind==='tunnel'?tunnel:deck;
+  const half=o.size*min(road.halfLength/abs(cos(angle)),road.halfWidth/abs(sin(angle)));
   return {left:o.x-half-frontAxle,right:o.x+half-rearAxle,top:o.y+deck.thickness*o.size};
 }
 function platformSurfaces(objects){
-  const bounds=objects.filter(o=>o.kind==='platform').map(platformBounds);
+  const bounds=objects.filter(o=>o.kind==='platform'||o.kind==='tunnel').map(platformBounds);
   bounds.sort((a,b)=>b.top-a.top||a.left-b.left);
   // Join level sections before launch so there is no airborne frame at a seam.
   const surfaces=[];
@@ -1137,19 +1260,32 @@ function platformSurfaces(objects){
   return surfaces;
 }
 function platformLanding(x0,y0,x1,y1){
-  if(y1>=y0)return null;
   // Highest first is the earliest contact on a descending path.
   for(const surface of flight.surfaces){
     const {left,right,top}=surface;
-    if(y1>top)continue;
-    // A low deck touching the ramp can be driven onto like a curb.
-    const step=x0===L&&left<=L&&top-y0<=wheelRadius;
-    if(y0<top&&!step)continue;
-    const x=mix(x0,x1,max(0,(y0-top)/(y0-y1)));
+    // Roll up a low curb already under the front axle at takeoff, even on a
+    // slight incline. Keep the jump if its arc will clear the curb on its own.
+    if(x0===L&&left<=L&&L<right&&top-y0<=wheelRadius&&
+       top>y0+max(0,flight.vy)**2/(2*gravity))return {surface,x:L};
+    if(y1>=y0||y1>top||y0<top)continue;
+    const x=mix(x0,x1,(y0-top)/(y0-y1));
     // Exclude the departure point so we cannot land on the same edge again.
     if(x>=left&&x<right)return {surface,x};
   }
   return null;
+}
+// Check the car against the arched cross-section at its position in the
+// tunnel. A sideways or undersized passage has solid walls.
+function hitsTunnel(o){
+  const a=o.rot*PI/180, dx=(car.x-o.x)/o.size;
+  const y=(car.y-o.y)/o.size,top=y+2.05/o.size;
+  if(abs(dx*cos(a))>tunnel.cover||top<=deck.thickness)return false;
+  const offset=abs(dx*sin(a)),halfCar=1.05/o.size;
+  const near=max(0,offset-halfCar),far=offset+halfCar;
+  if(near>tunnel.outer)return false;
+  const roof=tunnel.spring+sqrt(tunnel.outer**2-near**2);
+  if(y>=roof)return false;
+  return far>=tunnel.inner||top>tunnel.spring+sqrt(tunnel.inner**2-far**2);
 }
 function sandboxCamera(dt){
  focus=car.x;pan+=(car.x-2.8-pan)*min(1,dt*4.7);zoom+=(1.24-zoom)*dt*3;
@@ -1193,10 +1329,11 @@ simulate=dt=>{
  const finishing=landed||(phase==='platform'&&car.x>=land);
  if(phase!=='fall'&&!checkHoops(px,py,finishing))miss('Missed the hoop!');
  if(phase!=='fall'&&!landed)for(const o of course.objects){
-  if(o.kind==='platform'||o.kind==='hoop')continue;
-  const a=o.rot*PI/180,k=o.size,c=abs(cos(a)),sn=abs(sin(a));
-  const half=(o.kind==='wall'?.25:1.6)*k*c+1.7*k*sn;
-  if(abs(car.x-o.x)<=half&&car.y+1.6>o.y+(o.kind==='tunnel'?2.9*k:0)&&car.y<o.y+(o.kind==='tunnel'?3.4:3)*k){miss('Hit an obstacle!');break}
+  if(o.kind==='tunnel'&&hitsTunnel(o)){miss('Hit the tunnel!');break}
+  if(o.kind!=='wall')continue;
+  const a=o.rot*PI/180,k=o.size;
+  const half=k*(.25*abs(cos(a))+1.7*abs(sin(a)));
+  if(abs(car.x-o.x)<=half&&car.y+1.6>o.y&&car.y<o.y+3*k){miss('Hit an obstacle!');break}
  }
  if(finishing&&phase!=='fall')finishCourse();
  sandboxCamera(dt);

@@ -241,6 +241,7 @@ test.describe('touch editor', () => {
     await button(page, 'Tunnel').tap();
     for (const [width, height] of [[320, 568], [568, 320], [768, 1024], [1280, 720]]) {
       await page.setViewportSize({ width, height });
+      await expect(button(page, 'Clear All')).toBeInViewport({ ratio: 1 });
       await expect.poll(() => page.evaluate(() => {
         const editor = document.querySelector('#courseEditor');
         const targets = [P(14.5, 3.15), P(land, 0)];
@@ -348,3 +349,143 @@ test('a pass through a tilted hoop does not carry over to the next run', async (
   await expect(page.getByRole('dialog')).toContainText('Missed the hoop');
   await expect(page.locator('#points')).toHaveText('100');
 });
+
+test('Clear All and Undo affect course pieces only and persist the result', async ({ page }) => {
+  await page.goto(game);
+  await button(page, 'Loop').click();
+  await button(page, 'Course').click();
+  await expect(button(page, 'Clear All')).toBeDisabled();
+  await button(page, 'Increase Finish distance').click();
+  for (const kind of ['Platform', 'Tunnel', 'Wall', 'Hoop']) await button(page, kind).click();
+  await button(page, 'Increase Tilt').click();
+  const before = await page.evaluate(() => course);
+  await button(page, 'Clear All').click();
+  expect(await page.evaluate(() => course)).toEqual({ gap: 9.5, objects: [] });
+  await expect(button(page, 'Delete')).toBeHidden();
+  await button(page, 'Undo').click();
+  expect(await page.evaluate(() => course)).toEqual(before);
+  await button(page, 'Clear All').click();
+  await button(page, 'Draw').click();
+  expect(await page.evaluate(() => ramp.loops.length)).toBe(1);
+  await page.reload();
+  expect(await page.evaluate(() => course)).toEqual({ gap: 9.5, objects: [] });
+});
+
+test('only a deliberate drag starting on the road replaces an existing ramp', async ({ page }) => {
+  await page.goto(game);
+  await page.mouse.click(1100, 190);
+  expect(await page.evaluate(() => ramp)).toBeNull();
+  await button(page, 'Loop').click();
+  const before = await page.evaluate(() => ramp.nodes);
+  const [x, y] = await page.evaluate(() => P(...ramp.at(ramp.length / 2)));
+  await page.mouse.click(1100, 190);
+  await page.mouse.click(x, y);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 2, y);
+  await page.mouse.up();
+  await page.mouse.move(1100, 190);
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 5 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => ramp.nodes)).toEqual(before);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 70, y - 30, { steps: 5 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => ramp.nodes)).not.toEqual(before);
+});
+
+test.describe('touch drawing', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test('a tap or a swipe outside the ramp preserves it, a swipe from the dot redraws it', async ({ page }) => {
+    await page.goto(game);
+    await button(page, 'Loop').tap();
+    await page.touchscreen.tap(...await page.evaluate(() => P(0, 0)));
+    await page.touchscreen.tap(320, 380);
+    await swipe(page, [16, 2], [6, 2]);
+    expect(await page.evaluate(() => ramp.loops.length)).toBe(1);
+    await swipe(page, [0, 0], [10, 1.5]);
+    expect(await page.evaluate(() => ramp.loops.length)).toBe(0);
+    expect(await page.evaluate(() => ramp.nodes.at(-1)[1])).toBeCloseTo(1.5, 1);
+  });
+});
+
+const tunnel = (x, y = 0, size = 1, rot = 0) => ({ kind: 'tunnel', x, y, size, rot });
+
+test('a nearly flat ramp rolls onto a tunnel road within reach of the front wheels', async ({ page }) => {
+  await openCourse(page, 9, [tunnel(14.5)]);
+  await drawRamp(page, 0.25);
+  const run = await drive(page);
+  expect(run.map(s => s.phase)).toEqual(['drive', 'air', 'platform']);
+  expect(run.at(-1).start).toBe(10);
+  expect(run.at(-1).end).toBeGreaterThanOrEqual(19);
+  await expect(page.locator('#points')).toHaveText('100');
+});
+
+test('a low jump lands before the entrance and rolls off the road beyond the exit', async ({ page }) => {
+  await page.goto(game);
+  await button(page, 'Course').click();
+  for (let i = 0; i < 6; i++) await button(page, 'Increase Finish distance').click();
+  await button(page, 'Tunnel').click();
+  await button(page, 'Draw').click();
+  await drawRamp(page, 0.5);
+  const run = await drive(page);
+  expect(run.map(s => s.phase)).toEqual(['drive', 'air', 'platform', 'air', 'roll']);
+  expect(run[2].start).toBeGreaterThan(12.15);
+  expect(run[2].start).toBeLessThan(14.15);
+  expect(run[2].low).toBeCloseTo(0.35);
+  expect(run[2].high).toBeCloseTo(0.35);
+  expect(run[2].end).toBeGreaterThan(19.85);
+  await expect(page.getByRole('dialog')).toContainText('Course cleared');
+  await expect(page.locator('#points')).toHaveText('100');
+});
+
+test('a raised tunnel carries the car across a seam with a platform', async ({ page }) => {
+  await openCourse(page, 18, [tunnel(18, 1), platform(23.45, 1)]);
+  await drawRamp(page, 1.5);
+  const run = await drive(page);
+  const roads = run.filter(s => s.phase === 'platform');
+  expect(roads).toHaveLength(1);
+  expect(roads[0].start).toBeLessThan(16.15);
+  expect(roads[0].low).toBeCloseTo(1.35);
+  expect(roads[0].high).toBeCloseTo(1.35);
+  expect(roads[0].end).toBeGreaterThan(25);
+  await expect(page.locator('#points')).toHaveText('100');
+});
+
+test('the far doorpost stays behind the car and the tunnel wall covers it until it exits', async ({ page }) => {
+  await openCourse(page, 9, [tunnel(14.5)]);
+  await drawRamp(page, 0.43);
+  await button(page, 'Done!').click();
+  const views = await page.evaluate(() => {
+    function view(x, pixel) {
+      while (car.x < x && !paused) simulate(1 / 120);
+      render();
+      const [u, v] = pixel();
+      const sample = () => [...ctx.getImageData(Math.floor(u * D), Math.floor(v * D), 1, 1).data];
+      const scene = sample();
+      vehicle();
+      return { scene, uncovered: sample() };
+    }
+    const door = () => P(car.x, car.y + 1, 1);
+    return [
+      view(12, () => P(12.65, 1.1, -2)),
+      view(14.5, door),
+      view(18.5, door),
+    ];
+  });
+  expect(views[0].scene).toEqual(views[0].uncovered);
+  expect(views[1].scene).not.toEqual(views[1].uncovered);
+  expect(views[2].scene).toEqual(views[2].uncovered);
+});
+
+for (const [name, piece] of [['a sideways', tunnel(14.5, 0, 1, 90)], ['an undersized', tunnel(14.5, 0, 0.6)]]) {
+  test(name + ' tunnel blocks a low jump', async ({ page }) => {
+    await openCourse(page, 9, [piece]);
+    await drawRamp(page, 0.5);
+    expect((await drive(page)).at(-1).phase).toBe('fall');
+    await expect(page.getByRole('dialog')).toContainText('Hit the tunnel');
+    await expect(page.locator('#points')).toHaveText('0');
+  });
+}
