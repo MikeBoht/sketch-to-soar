@@ -26,7 +26,13 @@ A successful run earns 100 points. The browser saves the score and course locall
 
 Tap **Course** and choose a hoop, wall, tunnel, or platform. Drag a piece to move it. Select it to adjust size, height, or rotation, or delete it. Use the finish distance slider or drag the checkered line to set a distance from 2 to 35 m. Tap **Draw** to go back.
 
-Try a platform jump that needs no freehand aiming.
+### Aim a hoop
+
+Select a hoop and use **Rotation** to turn it sideways and **Tilt** to tip it up or down. Both move in 5° steps. A 0° tilt leaves the hoop upright. At ±90° it lies flat, so the car must climb or descend through the opening. Older courses open with a tilt of 0°.
+
+To try a tilted jump with the guide, use a 9 m finish distance. Add a hoop at the midpoint and set its height to **6 m**, rotation to **−20°**, and tilt to **30°**. Choose **Draw**, then **Pause**, **Use guide**, and **Done!**.
+
+### Try a platform jump
 
 1. Start with an empty course and set the finish distance to **23 m**.
 2. Add a **Platform**. Leave it at the midpoint. Set size to **1.5×**, height to **2 m**, and rotation to **30°**.
@@ -51,6 +57,7 @@ The tests draw using browser input, inspect the trajectory at 120 physics steps 
 ## How the game works
 
 - **Drawing.** The perspective camera projects the course onto the canvas. `strokePoint` maps input back onto the driving plane. `finishRamp` smooths the stroke and identifies loops. The car follows distance along that path, so it can double back.
-- **Flight.** The end height and slope determine the launch velocity. In the sandbox the car launches at 13 m/s. The guide flies about 15.4 m on its own. A hoop checks the car's height at its center, while walls and tunnel roofs check for overlap.
+- **Flight.** The end height and slope determine the launch velocity. In the sandbox the car launches at 13 m/s. The guide flies about 15.4 m on its own. Walls and tunnel roofs check for overlap.
+- **Hoops.** The renderer draws the far arc behind the car and the near arc in front. The game checks where the car's center crosses the rotated hoop plane between physics steps. A pass needs to fall inside the opening with 0.8 m of clearance from the rim. This keeps the same arcade tolerance as the original upright hoop.
 - **Platforms.** Each platform is a horizontal deck. Rotation turns it around the vertical axis. The height control sets its base, and its top is 0.35 m above the base at normal size. At launch, the game intersects each rotated deck with the driving line and accounts for the front and rear axle positions. Level sections that can support the car continuously form one surface. Driving off the last support starts a new fall with the same horizontal speed.
 - **Progress.** The active game is the sandbox. Earlier level generation and collectible logic remain in the file but are unreachable from the sandbox UI. The local storage keys are `sketch-to-soar.sandbox.1` and `sketch-to-soar.progress.1`.

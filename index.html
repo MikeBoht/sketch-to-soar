@@ -85,6 +85,10 @@ main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-
   #courseEditor .settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
   #courseEditor label,#pieceActions{margin-top:9px}
   #objectEdit{display:contents}
+  #pieceActions{grid-column:1/-1}
+  #courseEditor:has(#tiltGroup:not([hidden])) #pieceActions{grid-column:2;align-self:end}
+  #courseEditor:has(#tiltGroup:not([hidden])) #editorHint{display:none}
+  #courseEditor:has(#tiltGroup:not([hidden])) #deleteEdit{width:100%}
   #courseEditor label .suffix{display:none}
   .settings:has(#objectEdit[hidden])>div:first-child{grid-column:1/-1}
 }
@@ -104,7 +108,8 @@ main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-
 }
 @media(max-height:340px),(max-aspect-ratio:1/1) and (max-height:610px){
   main{--panelTop:max(60px,calc(env(safe-area-inset-top) + 54px))}
-  #courseEditor label,#pieceActions{margin-top:6px}
+  #courseEditor label,#pieceActions{margin-top:5px}
+  #courseEditor{padding-block:6px 9px}
   #courseEditor button,#courseEditor input[type=range]{min-height:39px;height:39px}
 }
 @media(max-width:360px){
@@ -143,14 +148,16 @@ main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-
 <button id="loop"><svg viewBox="0 0 32 32"><path d="M2 25H13C31 25 28 6 16 6S1 25 19 25H30" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>Loop</button>
 <button id="done" class="primary"><svg viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>Done!</button>
 </nav>
-<span id="version">v1.3.3</span>
+<span id="version">v1.3.4</span>
 <section id="courseEditor" aria-label="Course editor" hidden>
   <div class="pieceGrid">
     <button data-kind="hoop">Hoop</button><button data-kind="wall">Wall</button>
     <button data-kind="tunnel">Tunnel</button><button data-kind="platform">Platform</button>
   </div>
-  <div class="settings"><div id="objectEdit" hidden></div></div>
-  <div id="pieceActions"><span id="editorHint"></span><button id="deleteEdit">Delete</button></div>
+  <div class="settings">
+    <div id="objectEdit" hidden></div>
+    <div id="pieceActions"><span id="editorHint"></span><button id="deleteEdit">Delete</button></div>
+  </div>
 </section>
 <section id="overlay" hidden>
 <div id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
@@ -395,6 +402,7 @@ function go(){
   if(!ramp){$('prompt').lastElementChild.textContent='Drag from the dot!';return}
   flight=launch(ramp);
   flight.surfaces=platformSurfaces(course.objects);
+  flight.hoops=course.objects.filter(o=>o.kind==='hoop').map(hoopGeometry);
   support=airOrigin=null;
   phase='drive';time=0;stroke=null;
   $('controls').hidden=$('prompt').hidden=true;
@@ -762,7 +770,7 @@ function dialog(kind){
   const win=kind==='win',miss=kind==='miss';
   $('title').textContent=win?'You made it!':miss?'Almost!':'Paused';
   const help=editing
-    ? 'Tap a piece to add it, then drag it into place. Drag the finish line to change the distance. Tap Draw to sketch a ramp.'
+    ? 'Add a piece and drag it into place. Rotation turns it sideways. Tilt tips a hoop up or down. Drag the finish line to change the distance. Tap Draw to sketch a ramp.'
     : 'Draw from the yellow dot, or tap Loop. Tap Done to drive. Reach the flag for 100 points. Use Course to build your own obstacles.';
   $('detail').textContent=win?'Course cleared! +100 points':miss?missTip:help;
   $('alt').hidden=win||(!miss&&(editing||phase!=='draw'));
@@ -920,10 +928,12 @@ const fields=[
   {id:'gapEdit',name:'Finish distance',low:2,high:35,step:.5,unit:' m',property:'gap'},
   {id:'sizeEdit',name:'Size',low:.5,high:3,step:.1,unit:'×',property:'size'},
   {id:'heightEdit',name:'Height',low:0,high:12,step:.2,unit:' m',property:'y'},
-  {id:'rotEdit',name:'Rotation',low:-180,high:180,step:5,unit:'°',property:'rot'}
+  {id:'rotEdit',name:'Rotation',low:-180,high:180,step:5,unit:'°',property:'rot'},
+  {id:'tiltEdit',name:'Tilt',low:-90,high:90,step:5,unit:'°',property:'tilt'}
 ];
 for(const {id,name,low,high,step,property} of fields){
   const group=document.createElement('div');
+  if(property==='tilt')group.id='tiltGroup';
   const label=property==='gap'?'Finish<span class="suffix"> distance</span>':name;
   group.innerHTML=`<label for="${id}"><span>${label}</span><output id="${id}Value" for="${id}"></output></label>
     <div class="sliderRow">
@@ -944,10 +954,11 @@ for(const {id,name,low,high,step,property} of fields){
 function sync(){
   const o=course.objects[selected];
   $('objectEdit').hidden=!o;
+  $('tiltGroup').hidden=o?.kind!=='hoop';
   for(const {id,unit,property} of fields){
     if(property!=='gap'&&!o)continue;
     const input=$(id);
-    input.value=property==='gap'?course.gap:o[property];
+    input.value=property==='gap'?course.gap:(o[property]??0);
     $(id+'Value').value=input.value+unit;
   }
   $('editorHint').textContent=o?'Drag the '+o.kind+' to move it.':'Drag the finish line or add a piece.';
@@ -971,7 +982,9 @@ function setEditing(on){
 toggle.onclick=()=>{release();setEditing(!editing)};
 panel.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{
   const kind=b.dataset.kind;
-  course.objects.push({kind,x:L+course.gap/2,y:kind==='hoop'?3:0,size:1,rot:0});
+  const piece={kind,x:L+course.gap/2,y:kind==='hoop'?3:0,size:1,rot:0};
+  if(kind==='hoop')piece.tilt=0;
+  course.objects.push(piece);
   selected=course.objects.length-1;sync();layout();persist();
 });
 $('deleteEdit').onclick=()=>{
@@ -1025,11 +1038,73 @@ function stopDrag(e){
 }
 canvas.onpointerup=e=>editing?stopDrag(e):oldUp(e);
 canvas.onpointercancel=canvas.onlostpointercapture=e=>editing?stopDrag(e):oldCancel(e);
-function sandboxObstacle(o,i){const a=o.rot*PI/180,c=cos(a),s=sin(a),k=o.size;const Q=(x,y,z)=>P(o.x+k*(x*c-z*s),o.y+k*y,k*(x*s+z*c));const F=(p,col)=>path(p.map(q=>Q(...q)),col,'#173450',2);
-if(o.kind==='hoop'){const p=Array.from({length:65},(_,j)=>Q(0,2.3*cos(j*TAU/64),2.3*sin(j*TAU/64)));line(p,'#173450',max(3,U*k*.36));line(p,'#ff7925',max(2,U*k*.23))}
-else{const h=o.kind==='wall'?3:o.kind==='tunnel'?3.4:deck.thickness,w=o.kind==='platform'?deck.halfWidth:1.7,d=o.kind==='wall'?.25:o.kind==='platform'?deck.halfLength:1.6,b=o.kind==='tunnel'?h-.5:0;const sides=[[[-d,b,-w],[-d,h,-w],[-d,h,w],[-d,b,w]],[[d,b,-w],[d,b,w],[d,h,w],[d,h,-w]],[[-d,b,-w],[d,b,-w],[d,h,-w],[-d,h,-w]],[[-d,b,w],[-d,h,w],[d,h,w],[d,b,w]]];const depth=p=>p.reduce((sum,q)=>sum+(q[0]*s+q[2]*c)*ca-(q[0]*c-q[2]*s)*sa,0)/p.length;sides.sort((a,b)=>depth(a)-depth(b));for(const side of sides)F(side,'#5486ad');F([[-d,h,-w],[d,h,-w],[d,h,w],[-d,h,w]],o.kind==='platform'?'#ffe15a':'#a3d9f6');if(o.kind==='tunnel')for(const z of [-w,w])line([Q(-d,0,z),Q(-d,h,z)],'#173450',max(3,U*k*.2))}
-if(editing&&i===selected)dot(...handlePoint(o),max(6,U*.23),'#fff','#173450',3)}
-obstacle=(front=false)=>{if(!front)course.objects.forEach(sandboxObstacle)};
+// Turn around the world vertical, then tilt about the hoop's own side axis.
+// The rim and the crossing test use the same plane through the hoop center.
+function hoopGeometry(o){
+  const turn=o.rot*PI/180, tilt=(o.tilt??0)*PI/180;
+  const c=cos(turn),s=sin(turn),ct=cos(tilt),st=sin(tilt);
+  return {
+    x:o.x,y:o.y,radius:2.3*o.size,
+    up:[-c*st,ct,-s*st],side:[-s,0,c],normal:[c*ct,st,s*ct]
+  };
+}
+function drawHoop(o,front){
+  const {x,y,radius,up,side}=hoopGeometry(o);
+  // The car travels on z=0. Start the near arc at the rim's crossing
+  // into positive z, so turning past 90 degrees swaps the visible halves.
+  const start=Math.atan2(-up[2],side[2])+(front?0:PI);
+  const arc=[];
+  for(let i=0;i<=48;i++){
+    const a=start+PI*i/48, u=radius*cos(a), v=radius*sin(a);
+    arc.push(P(x+up[0]*u+side[0]*v,y+up[1]*u,up[2]*u+side[2]*v));
+  }
+  const k=U*zoom*o.size;
+  line(arc,'#173450',max(3,k*.36));
+  line(arc,front?'#ff7925':'#e9561c',max(2,k*.23));
+  for(let i=5;i<48;i+=12)line(arc.slice(i,i+3),'#fff3b2',max(2,k*.22));
+}
+function checkHoops(px,py,finishing){
+  for(const hoop of flight.hoops){
+    if(hoop.passed)continue;
+    const {x,y,radius,normal:[nx,ny]}=hoop;
+    const clearance=max(.1,radius-.8);
+    // Intersect this step of the car's center path with the hoop plane.
+    // A tilted hoop can be crossed before or after reaching its center x.
+    const from=(px-x)*nx+(py+1-y)*ny;
+    const to=(car.x-x)*nx+(car.y+1-y)*ny;
+    if(abs(to-from)>1e-10&&from*to<=0){
+      const t=from/(from-to);
+      const dx=mix(px,car.x,t)-x,dy=mix(py,car.y,t)+1-y;
+      if(Math.hypot(dx,dy)<=clearance){
+        hoop.passed=true;
+        continue;
+      }
+    }
+    // Wait until the last reachable point of the opening on z=0.
+    const reach=clearance*abs(ny)/max(1e-10,Math.hypot(nx,ny));
+    if(car.x>=x+reach||(finishing&&car.x>=x))return false;
+  }
+  return true;
+}
+function sandboxObstacle(o){
+  const a=o.rot*PI/180,c=cos(a),s=sin(a),k=o.size;
+  const Q=(x,y,z)=>P(o.x+k*(x*c-z*s),o.y+k*y,k*(x*s+z*c));
+  const F=(p,col)=>path(p.map(q=>Q(...q)),col,'#173450',2);
+  const h=o.kind==='wall'?3:o.kind==='tunnel'?3.4:deck.thickness,w=o.kind==='platform'?deck.halfWidth:1.7,d=o.kind==='wall'?.25:o.kind==='platform'?deck.halfLength:1.6,b=o.kind==='tunnel'?h-.5:0;
+  const sides=[[[-d,b,-w],[-d,h,-w],[-d,h,w],[-d,b,w]],[[d,b,-w],[d,b,w],[d,h,w],[d,h,-w]],[[-d,b,-w],[d,b,-w],[d,h,-w],[-d,h,-w]],[[-d,b,w],[-d,h,w],[d,h,w],[d,b,w]]];
+  const depth=p=>p.reduce((sum,q)=>sum+(q[0]*s+q[2]*c)*ca-(q[0]*c-q[2]*s)*sa,0)/p.length;
+  sides.sort((a,b)=>depth(a)-depth(b));
+  for(const side of sides)F(side,'#5486ad');
+  F([[-d,h,-w],[d,h,-w],[d,h,w],[-d,h,w]],o.kind==='platform'?'#ffe15a':'#a3d9f6');
+  if(o.kind==='tunnel')for(const z of [-w,w])line([Q(-d,0,z),Q(-d,h,z)],'#173450',max(3,U*k*.2))
+}
+obstacle=(front=false)=>{
+  course.objects.forEach((o,i)=>{
+    if(o.kind==='hoop')drawHoop(o,front);
+    else if(!front)sandboxObstacle(o);
+    if(front&&editing&&i===selected)dot(...handlePoint(o),max(6,U*.23),'#fff','#173450',3);
+  });
+};
 newLevel=()=>{
   mode='jump';guideHeight=3.5;v=13;
   guide=route(Array.from({length:N+1},(_,i)=>[i*L/N,guideHeight*pow(i/N,1.65)]));
@@ -1090,6 +1165,7 @@ simulate=dt=>{
  if(phase!=='air'&&phase!=='platform'){oldSim(dt);return}
  clock+=dt;time+=dt;
  const px=car.x,py=car.y;
+ let landed=false;
  if(phase==='platform'){
   car.x=min(support.right,car.x+flight.vx*dt*.86);
   car.y=support.top;car.a=0;
@@ -1108,16 +1184,21 @@ simulate=dt=>{
    support=hit.surface;
    car.x=hit.x;car.y=support.top;car.a=0;phase='platform';time=0;
   }
-  else if(car.y<=0&&origin.vy-gravity*t<0){car.y=0;if(car.x>=land-.48){car.x=max(land,car.x);finishCourse()}else miss('Try a higher ramp!')}
+  else if(car.y<=0&&origin.vy-gravity*t<0){
+   car.y=0;
+   if(car.x>=land-.48){car.x=max(land,car.x);landed=true}
+   else miss('Try a higher ramp!');
+  }
  }
- if(phase==='air'||phase==='platform')for(const o of course.objects){
-  if(o.kind==='platform')continue;
+ const finishing=landed||(phase==='platform'&&car.x>=land);
+ if(phase!=='fall'&&!checkHoops(px,py,finishing))miss('Missed the hoop!');
+ if(phase!=='fall'&&!landed)for(const o of course.objects){
+  if(o.kind==='platform'||o.kind==='hoop')continue;
   const a=o.rot*PI/180,k=o.size,c=abs(cos(a)),sn=abs(sin(a));
   const half=(o.kind==='wall'?.25:1.6)*k*c+1.7*k*sn;
-  if(o.kind==='hoop'){if(px<o.x&&car.x>=o.x&&abs(car.y+1-o.y)>max(.1,2.3*k-.8)){miss('Missed the hoop!');break}}
-  else if(abs(car.x-o.x)<=half&&car.y+1.6>o.y+(o.kind==='tunnel'?2.9*k:0)&&car.y<o.y+(o.kind==='tunnel'?3.4:3)*k){miss('Hit an obstacle!');break}
+  if(abs(car.x-o.x)<=half&&car.y+1.6>o.y+(o.kind==='tunnel'?2.9*k:0)&&car.y<o.y+(o.kind==='tunnel'?3.4:3)*k){miss('Hit an obstacle!');break}
  }
- if(phase==='platform'&&car.x>=land)finishCourse();
+ if(finishing&&phase!=='fall')finishCourse();
  sandboxCamera(dt);
 };
 newLevel();requestAnimationFrame(frame);

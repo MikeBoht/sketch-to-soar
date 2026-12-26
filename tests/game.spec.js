@@ -218,6 +218,23 @@ test.describe('touch editor', () => {
     expect(await page.evaluate(() => course.objects)).toEqual([]);
   });
 
+  test('both hoop angles stay usable on a phone', async ({ page }) => {
+    await page.goto(game);
+    await button(page, 'Course').tap();
+    await button(page, 'Hoop').tap();
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+      await page.setViewportSize({ width, height });
+      for (const name of ['Rotation', 'Tilt']) {
+        await expect(page.getByRole('slider', { name })).toBeInViewport({ ratio: 1 });
+      }
+      await button(page, 'Increase Tilt').tap();
+      await button(page, 'Decrease Rotation').tap();
+    }
+    await expect(page.locator('#tiltEditValue')).toHaveText('10°');
+    await expect(page.locator('#rotEditValue')).toHaveText('-10°');
+    expect(await page.evaluate(() => ramp)).toBeNull();
+  });
+
   test('the panel leaves the play area accessible in both orientations', async ({ page }) => {
     await page.goto(game);
     await button(page, 'Course').tap();
@@ -230,8 +247,104 @@ test.describe('touch editor', () => {
         return W === innerWidth && H === innerHeight &&
           targets.every(p => document.elementFromPoint(...p) === canvas) &&
           editor.scrollWidth === editor.clientWidth &&
-          [...editor.querySelectorAll('input')].every(slider => slider.clientWidth >= 40);
+          [...editor.querySelectorAll('input')].filter(slider => slider.checkVisibility()).every(slider => slider.clientWidth >= 40);
       })).toBe(true);
     }
   });
+});
+
+const hoop = (rot = 0, tilt = 0, y = 3) => ({ kind: 'hoop', x: 14.5, y, size: 1, rot, tilt });
+
+test('the near rim covers the car while the car hides the far rim', async ({ page }) => {
+  await openCourse(page, 9, [hoop()]);
+  await drawRamp(page, 1.6);
+  await button(page, 'Done!').click();
+  const views = await page.evaluate(() => {
+    while (car.x < 14.46 && !paused) simulate(1 / 120);
+    // Sample where the middle of each arc overlaps the moving car.
+    const sample = z => {
+      const [x, y] = P(14.5, 3, z);
+      return [...ctx.getImageData(Math.floor(x * D), Math.floor(y * D), 1, 1).data];
+    };
+    return [0, 180].map(angle => {
+      course.objects[0].rot = angle;
+      render();
+      const front = sample(2.3), back = sample(-2.3);
+      // Painting the whole hoop on top gives us the two unobstructed rim colors.
+      obstacle(false);
+      obstacle(true);
+      return { front, back, nearRim: sample(2.3), farRim: sample(-2.3) };
+    });
+  });
+  for (const view of views) {
+    expect(view.front).toEqual(view.nearRim);
+    expect(view.back).not.toEqual(view.farRim);
+  }
+});
+
+test('a hoop lying flat checks the actual crossing, even after the car passes its center', async ({ page }) => {
+  await openCourse(page, 9, [hoop(0, 90, 2.4)]);
+  await drawRamp(page, 1.6);
+  expect((await drive(page)).at(-1).phase).toBe('roll');
+  await expect(page.locator('#points')).toHaveText('100');
+});
+
+test('skimming below a horizontal hoop is a miss', async ({ page }) => {
+  await openCourse(page, 9, [hoop(0, 90, 3)]);
+  await drawRamp(page, 1.6);
+  expect((await drive(page)).at(-1).phase).toBe('fall');
+  await expect(page.getByRole('dialog')).toContainText('Missed the hoop');
+});
+
+test('driving parallel to a sideways hoop cannot earn a pass', async ({ page }) => {
+  await openCourse(page, 9, [hoop(90)]);
+  await drawRamp(page, 1.6);
+  expect((await drive(page)).at(-1).phase).toBe('fall');
+  await expect(page.locator('#points')).toHaveText('0');
+});
+
+test('legacy hoops start upright and save tilt independently of rotation', async ({ page }) => {
+  await page.goto(game);
+  await page.evaluate(() => {
+    localStorage.setItem('sketch-to-soar.sandbox.1', JSON.stringify({
+      gap: 9, objects: [{ kind: 'hoop', x: 14.5, y: 3, size: 1, rot: -20 }],
+    }));
+  });
+  const selectHoop = async () => {
+    await page.reload();
+    await button(page, 'Course').click();
+    const center = await page.evaluate(() => P(14.5, 3));
+    await page.mouse.click(...center);
+  };
+  const tilt = page.getByRole('slider', { name: 'Tilt' });
+  const rotation = page.getByRole('slider', { name: 'Rotation' });
+  await selectHoop();
+  await expect(tilt).toHaveValue('0');
+  await expect(rotation).toHaveValue('-20');
+  await tilt.press('Home');
+  await expect(tilt).toHaveValue('-90');
+  await tilt.press('End');
+  await expect(tilt).toHaveValue('90');
+  await button(page, 'Decrease Tilt').click();
+  await button(page, 'Increase Rotation').click();
+  await selectHoop();
+  await expect(tilt).toHaveValue('85');
+  await expect(rotation).toHaveValue('-15');
+  await button(page, 'Platform').click();
+  await expect(tilt).toBeHidden();
+  await expect(rotation).toHaveValue('0');
+  await button(page, 'Hoop').click();
+  await expect(tilt).toHaveValue('0');
+});
+
+test('a pass through a tilted hoop does not carry over to the next run', async ({ page }) => {
+  await openCourse(page, 9, [hoop(-20, 30)]);
+  await drawRamp(page, 1.6);
+  expect((await drive(page)).at(-1).phase).toBe('roll');
+  await button(page, 'Back to course').click();
+  await button(page, 'Pause and help').click();
+  await button(page, 'Use guide').click();
+  expect((await drive(page)).at(-1).phase).toBe('fall');
+  await expect(page.getByRole('dialog')).toContainText('Missed the hoop');
+  await expect(page.locator('#points')).toHaveText('100');
 });
