@@ -42,7 +42,9 @@ To try a tilted jump with the guide, use a 9 m finish distance. Add a hoop at th
 3. Tap **Draw** and sketch a low ramp ending about **0.5 m** above the grass. For a precise keyboard example, clear the sketch, press ↑ once, then press ↓ twelve times.
 4. Tap **Done!**. The car lands on the entrance road, passes under the arch, then rolls off the exit road toward the flag.
 
-At normal size the covered section is 3.7 m long, with 2 m of exposed road on each side. You can connect either end to a platform at the same road height. A high jump can clear the roof. A sideways or very small tunnel can block the car.
+At normal size the covered section is 3.7 m long, with 2 m of exposed road on each side. You can connect either end to a platform at the same road height.
+
+Aim for the entrance road, especially with a raised tunnel. If the car would hit the roof, it slows and drops onto the road. If the wheels come up short by up to one wheel diameter (1.14 m), the car gets a small lift. A jump high enough to clear the entire roof still flies over it. A sideways or very small tunnel can still block the car.
 
 ### Try a platform jump
 
@@ -72,5 +74,5 @@ The tests draw using browser input, inspect the trajectory at 120 physics steps 
 - **Flight.** The end height and slope determine the launch velocity. In the sandbox the car launches at 13 m/s. The guide flies about 15.4 m on its own. Walls and tunnel roofs check for overlap.
 - **Hoops.** The renderer draws the far arc behind the car and the near arc in front. The game checks where the car's center crosses the rotated hoop plane between physics steps. A pass needs to fall inside the opening with 0.8 m of clearance from the rim. This keeps the same arcade tolerance as the original upright hoop.
 - **Platforms.** Each platform is a horizontal deck. Rotation turns it around the vertical axis. The height control sets its base, and its top is 0.35 m above the base at normal size. At launch, the game intersects each rotated deck with the driving line and accounts for the front and rear axle positions. Level sections that can support the car continuously form one surface. Driving off the last support starts a new fall with the same horizontal speed.
-- **Tunnels.** The road uses the same wheel support as a platform. The car's width and height determine whether it fits under the rotated arch. The renderer draws the interior behind the car and the near wall in front as it passes through.
+- **Tunnels.** The road uses the same wheel support as a platform. The game checks the car's width and height at both portals before helping it land. It predicts the jump's height at the entrance, peak, and exit to distinguish a roof hit from a clear jump. The renderer draws the interior behind the car and the near wall in front as it passes through.
 - **Progress.** The active game is the sandbox. Earlier level generation and collectible logic remain in the file but are unreachable from the sandbox UI. The local storage keys are `sketch-to-soar.sandbox.1` and `sketch-to-soar.progress.1`.

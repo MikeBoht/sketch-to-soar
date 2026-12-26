@@ -156,7 +156,7 @@ main{--sidebar:min(336px,38vw);--panelTop:max(72px,14%,calc(env(safe-area-inset-
 <button id="loop"><svg viewBox="0 0 32 32"><path d="M2 25H13C31 25 28 6 16 6S1 25 19 25H30" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>Loop</button>
 <button id="done" class="primary"><svg viewBox="0 0 32 32"><path d="m5 16 7 7L27 8" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>Done!</button>
 </nav>
-<span id="version">v1.3.5</span>
+<span id="version">v1.3.6</span>
 <section id="courseEditor" aria-label="Course editor" hidden>
   <div class="pieceGrid">
     <button data-kind="hoop">Hoop</button><button data-kind="wall">Wall</button>
@@ -993,7 +993,7 @@ function sync(){
     $(id+'Value').value=input.value+unit;
   }
   $('editorHint').textContent=o?'Drag the '+o.kind+' to move it.':'Drag the finish line or add a piece.';
-  if(o?.kind==='tunnel')$('editorHint').textContent='Drag to move. Try a low ramp.';
+  if(o?.kind==='tunnel')$('editorHint').textContent='Drag to move. Aim for the road.';
   $('deleteEdit').hidden=!o;
   const clearAll=$('clearAll');
   clearAll.disabled=!course.objects.length&&!clearedPieces;
@@ -1138,6 +1138,7 @@ function checkHoops(px,py,finishing){
 // The tunnel and its road share one local frame. Lengths are half-extents
 // along the road and across it. The curved roof starts at spring height.
 const tunnel={halfLength:3.85,halfWidth:2.25,cover:1.85,spring:1.72,inner:1.77,outer:2.18};
+const carHeight=2.05,carHalfWidth=1.05;
 function drawTunnel(o,front){
   const {halfLength:l,halfWidth:w,cover:d,spring:h,inner,outer}=tunnel;
   const k=o.size,u=U*zoom*k,a=o.rot*PI/180,c=cos(a),s=sin(a);
@@ -1239,13 +1240,31 @@ newLevel=()=>{
 const oldSim=simulate;
 let support=null, airOrigin=null;
 
+// Highest wheel position that fits under the arch, in tunnel-local units.
+function tunnelCeiling(o,offset){
+  const far=offset+carHalfWidth/o.size;
+  if(far>=tunnel.inner)return -Infinity;
+  return tunnel.spring+sqrt(tunnel.inner**2-far**2)-carHeight/o.size;
+}
 // At z=0, intersect the rotated deck with the driving line. Expand that
 // interval by the wheelbase: the front axle arrives first, the rear leaves last.
 function platformBounds(o){
   const angle=o.rot*PI/180;
   const road=o.kind==='tunnel'?tunnel:deck;
   const half=o.size*min(road.halfLength/abs(cos(angle)),road.halfWidth/abs(sin(angle)));
-  return {left:o.x-half-frontAxle,right:o.x+half-rearAxle,top:o.y+deck.thickness*o.size};
+  const left=o.x-half-frontAxle,top=o.y+deck.thickness*o.size;
+  const entrances=[];
+  if(o.kind==='tunnel'){
+    // The portals are the narrowest points on a straight drive through a
+    // rotated tunnel. Only help if the car can actually drive all the way.
+    const span=tunnel.cover/abs(cos(angle));
+    const ceiling=tunnelCeiling(o,span*abs(sin(angle)));
+    if(ceiling>=deck.thickness)entrances.push({
+      piece:o,left,entry:o.x-span*o.size,exit:o.x+span*o.size,
+      ceiling:o.y+ceiling*o.size,roof:o.y+(tunnel.spring+tunnel.outer)*o.size
+    });
+  }
+  return {left,right:o.x+half-rearAxle,top,entrances};
 }
 function platformSurfaces(objects){
   const bounds=objects.filter(o=>o.kind==='platform'||o.kind==='tunnel').map(platformBounds);
@@ -1254,8 +1273,10 @@ function platformSurfaces(objects){
   const surfaces=[];
   for(const b of bounds){
     const prev=surfaces.at(-1);
-    if(prev&&prev.top===b.top&&b.left<=prev.right)prev.right=max(prev.right,b.right);
-    else surfaces.push(b);
+    if(prev&&prev.top===b.top&&b.left<=prev.right){
+      prev.right=max(prev.right,b.right);
+      prev.entrances.push(...b.entrances);
+    }else surfaces.push(b);
   }
   return surfaces;
 }
@@ -1274,18 +1295,47 @@ function platformLanding(x0,y0,x1,y1){
   }
   return null;
 }
+// Look ahead when the front wheels reach the road or arch. Preserve jumps
+// that can land normally, fit under the arch, or clear the entire roof.
+function tunnelAssist(vy){
+  for(const surface of flight.surfaces)for(const entrance of surface.entrances){
+    const {left,entry,exit,ceiling,roof,piece}=entrance;
+    if(car.x<left||car.x>exit)continue;
+    const drop=car.y-surface.top;
+    if(drop<0){
+      // Lift by at most one wheel diameter, only on the approach. A rising
+      // jump that can still reach the road keeps its original trajectory.
+      if(car.x>entry||-drop>2*wheelRadius||drop+max(0,vy)**2/(2*gravity)>=0)continue;
+    }else{
+      if(car.x+frontAxle<entry)continue;
+      const start=max(0,(entry-car.x)/flight.vx),end=(exit-car.x)/flight.vx;
+      const height=t=>car.y+vy*t-gravity*t*t/2;
+      const peak=height(clamp(vy/gravity,start,end));
+      if(peak<=ceiling||min(height(start),height(end))>=roof)continue;
+    }
+    // A roof impact slows forward travel while the car drops to the road.
+    const duration=drop<0 ? .12 : clamp(.52*sqrt(2*drop/gravity),.14,.48);
+    const travel=min(flight.vx*.86*duration,max(.6,entry-car.x));
+    return {piece,surface,x:car.x,y:car.y,a:car.a,drop,duration,travel};
+  }
+  return null;
+}
+function landOn(surface,x){
+  support=surface;
+  car.x=x;car.y=surface.top;car.a=0;phase='platform';time=0;
+  flight.assist=null;
+}
 // Check the car against the arched cross-section at its position in the
 // tunnel. A sideways or undersized passage has solid walls.
 function hitsTunnel(o){
   const a=o.rot*PI/180, dx=(car.x-o.x)/o.size;
-  const y=(car.y-o.y)/o.size,top=y+2.05/o.size;
+  const y=(car.y-o.y)/o.size,top=y+carHeight/o.size;
   if(abs(dx*cos(a))>tunnel.cover||top<=deck.thickness)return false;
-  const offset=abs(dx*sin(a)),halfCar=1.05/o.size;
-  const near=max(0,offset-halfCar),far=offset+halfCar;
+  const offset=abs(dx*sin(a)),near=max(0,offset-carHalfWidth/o.size);
   if(near>tunnel.outer)return false;
   const roof=tunnel.spring+sqrt(tunnel.outer**2-near**2);
   if(y>=roof)return false;
-  return far>=tunnel.inner||top>tunnel.spring+sqrt(tunnel.inner**2-far**2);
+  return y>tunnelCeiling(o,offset);
 }
 function sandboxCamera(dt){
  focus=car.x;pan+=(car.x-2.8-pan)*min(1,dt*4.7);zoom+=(1.24-zoom)*dt*3;
@@ -1310,17 +1360,25 @@ simulate=dt=>{
    airOrigin={x:car.x,y:car.y,vy:0};
    support=null;phase='air';time=0;
   }
+ }else if(flight.assist){
+  const {x,y,a,drop,duration,travel,surface}=flight.assist;
+  const t=min(1,time/duration);
+  car.x=x+travel*(drop<0?t:t*(.45+.55*t));
+  car.y=mix(y,surface.top,drop<0?ease(t):t*(.6+.4*t));
+  car.a=mix(a,0,ease(t));
+  car.spin+=(car.x-px)/wheelRadius;
+  if(t===1)landOn(surface,car.x);
  }else{
   const t=time*.86,origin=airOrigin||{x:L,y:flight.h,vy:flight.vy};
   car.x=origin.x+flight.vx*t;car.y=origin.y+origin.vy*t-gravity*t*t/2;
   car.a=airOrigin?-.14*ease(t/.85):flight.angle*(1-ease(t/.72))-.14*ease(t/.85);
   car.spin+=dt*v/wheelRadius;car.scale=1;
+  const vy=origin.vy-gravity*t;
   const hit=platformLanding(px,py,car.x,car.y);
-  if(hit){
-   support=hit.surface;
-   car.x=hit.x;car.y=support.top;car.a=0;phase='platform';time=0;
-  }
-  else if(car.y<=0&&origin.vy-gravity*t<0){
+  if(!hit)flight.assist=tunnelAssist(vy);
+  if(hit)landOn(hit.surface,hit.x);
+  else if(flight.assist)time=0;
+  else if(car.y<=0&&vy<0){
    car.y=0;
    if(car.x>=land-.48){car.x=max(land,car.x);landed=true}
    else miss('Try a higher ramp!');
@@ -1329,7 +1387,7 @@ simulate=dt=>{
  const finishing=landed||(phase==='platform'&&car.x>=land);
  if(phase!=='fall'&&!checkHoops(px,py,finishing))miss('Missed the hoop!');
  if(phase!=='fall'&&!landed)for(const o of course.objects){
-  if(o.kind==='tunnel'&&hitsTunnel(o)){miss('Hit the tunnel!');break}
+  if(o.kind==='tunnel'&&o!==flight.assist?.piece&&hitsTunnel(o)){miss('Hit the tunnel!');break}
   if(o.kind!=='wall')continue;
   const a=o.rot*PI/180,k=o.size;
   const half=k*(.25*abs(cos(a))+1.7*abs(sin(a)));

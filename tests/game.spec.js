@@ -36,11 +36,13 @@ async function drive(page) {
   return page.evaluate(() => {
     const segments = [];
     for (let i = 0; !paused && i < 120 * 15; i++) {
+      const previousY = car.y;
       simulate(1 / 120);
       if (phase !== segments.at(-1)?.phase) {
-        segments.push({ phase, start: car.x, low: car.y, high: car.y });
+        segments.push({ phase, start: car.x, low: car.y, high: car.y, maxStepY: 0 });
       }
       const segment = segments.at(-1);
+      segment.maxStepY = Math.max(segment.maxStepY, Math.abs(car.y - previousY));
       segment.end = car.x;
       segment.low = Math.min(segment.low, car.y);
       segment.high = Math.max(segment.high, car.y);
@@ -153,7 +155,7 @@ test('the loop, pause, resume and retry controls work in real time', async ({ pa
   await expect(page.locator('#prompt')).toBeVisible();
 });
 
-for (const kind of ['hoop', 'wall', 'tunnel']) {
+for (const kind of ['hoop', 'wall']) {
   test(`${kind} responds to the height of the jump`, async ({ page }) => {
     await page.goto(game);
     await button(page, 'Course').click();
@@ -412,6 +414,63 @@ test.describe('touch drawing', () => {
 });
 
 const tunnel = (x, y = 0, size = 1, rot = 0) => ({ kind: 'tunnel', x, y, size, rot });
+
+test('a clean jump clears the roof while a lower jump drops onto the tunnel road', async ({ page }) => {
+  await page.goto(game);
+  await button(page, 'Course').click();
+  await button(page, 'Tunnel').click();
+  await button(page, 'Draw').click();
+  await button(page, 'Pause and help').click();
+  await button(page, 'Use guide').click();
+  expect((await drive(page)).map(s => s.phase)).toEqual(['drive', 'air', 'roll']);
+  await button(page, 'Back to course').click();
+  await drawRamp(page, 1.6);
+  expect((await drive(page)).map(s => s.phase)).toEqual(['drive', 'air', 'platform']);
+  await expect(page.locator('#points')).toHaveText('200');
+});
+
+for (const [approach, height] of [['slightly low', 2.25], ['too high', 4.5], ['descending onto the roof', 5.75]]) {
+  test('a raised tunnel catches the car and carries it through when ' + approach, async ({ page }) => {
+    await openCourse(page, 18, [tunnel(19, 3)]);
+    await drawRamp(page, height);
+    const run = await drive(page);
+    expect(run.map(s => s.phase)).toEqual(['drive', 'air', 'platform', 'air', 'roll']);
+    const [, approachFlight, road] = run;
+    // The wheels move into place over several frames, even on a roof hit.
+    expect(Math.max(approachFlight.maxStepY, road.maxStepY)).toBeLessThan(0.15);
+    expect(road.start).toBeLessThanOrEqual(17.15);
+    expect(road.low).toBeCloseTo(3.35);
+    expect(road.high).toBeCloseTo(3.35);
+    expect(road.end).toBeGreaterThan(22.85);
+    await expect(page.locator('#points')).toHaveText('100');
+  });
+}
+
+test('a jump well below a raised road still falls short', async ({ page }) => {
+  await openCourse(page, 18, [tunnel(19, 3)]);
+  await drawRamp(page, 1.5);
+  expect((await drive(page)).map(s => s.phase)).toEqual(['drive', 'air', 'fall']);
+  await expect(page.locator('#points')).toHaveText('0');
+});
+
+test('a scaled, rotated tunnel connects to a platform after a roof hit', async ({ page }) => {
+  await openCourse(page, 22, [tunnel(19, 3, 1.2, 10), platform(25, 3, 1.2)]);
+  await drawRamp(page, 4.5);
+  const run = await drive(page);
+  expect(run.map(s => s.phase)).toEqual(['drive', 'air', 'platform', 'air', 'roll']);
+  expect(run[2].low).toBeCloseTo(3.42);
+  expect(run[2].end).toBeGreaterThan(27);
+  await expect(page.locator('#points')).toHaveText('100');
+});
+
+test('recovering at the entrance still checks other obstacles', async ({ page }) => {
+  const wall = { kind: 'wall', x: 16.5, y: 4, size: 1, rot: 0 };
+  await openCourse(page, 18, [tunnel(19, 3), wall]);
+  await drawRamp(page, 4.5);
+  expect((await drive(page)).at(-1).phase).toBe('fall');
+  await expect(page.getByRole('dialog')).toContainText('Hit an obstacle');
+  await expect(page.locator('#points')).toHaveText('0');
+});
 
 test('a nearly flat ramp rolls onto a tunnel road within reach of the front wheels', async ({ page }) => {
   await openCourse(page, 9, [tunnel(14.5)]);
